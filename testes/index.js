@@ -9,3 +9,4 @@ import './conferencia.test.mjs';
 import './sincronia.test.mjs';
 import './formatos-reais.test.mjs';
 import './caixa.test.mjs';
+import './premissas.test.mjs';

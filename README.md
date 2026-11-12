@@ -35,8 +35,16 @@ tela de início.
   com e sem plantões, até quando a reserva dura, o que muda mês a mês, tabela, objetivos
   com o mês de pagar cada item (entram na previsão) e “Posso gastar isso?”.
 
-O cartão da mãe é um envelope à parte, só para mercado: não entra como receita, porque
-esse dinheiro não sobra para a reserva.
+- **Previsão da reserva:** soma o **rendimento** (percentual do CDI, já sem o imposto de
+  renda; as taxas ficam em Ajustes e a conta em `app/premissas.js`). Com o saldo da conta
+  corrente informado, o mês atual parte do **saldo de hoje** e do que ainda falta entrar e
+  sair, em vez do plano do mês inteiro. Mostra também como fica **se o dinheiro marcado
+  como incerto não vier**. Contas de **uma vez por ano** (anuidade, IPVA) entram só no
+  mês delas. Se o mês passado ficou bem acima das metas, o app pergunta se a previsão deve
+  usar o gasto real. Teste: `node testes/projecao.browser.mjs`.
+
+O cartão da mãe é um envelope à parte, que ela paga: não entra como receita, porque esse
+dinheiro não sobra para a reserva.
 
 - **Feito para TDAH:** no topo do painel, o cartão **Agora** mostra só o próximo passo
   (no máximo 3, cada um com um botão); **revisão de 5 minutos** guiada, um passo por

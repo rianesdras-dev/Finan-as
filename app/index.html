@@ -328,6 +328,7 @@ details.como p{margin:0 0 8px}
 <script src="conferencia.js"></script>
 <script src="comprovantes.js"></script>
 <script src="agenda.js"></script>
+<script src="premissas.js"></script>
 <script src="caixa.js"></script>
 <script src="sincronia.js"></script>
 <script src="nuvem-claude.js"></script>
@@ -411,8 +412,10 @@ function vazio(){
     cenario:{inicio:null, qtd:4, valor:1200, piso:null}, marcos:[],
     regras:{}, entr:[], vistos:{}, importacoes:[],
     nome:'', seg:{pin:null, minutos:5, discreto:false},
-    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null };
+    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{} };
 }
+// taxas do rendimento da reserva (premissas.js): CDI ao ano, % do CDI, IR, e quando foram conferidas
+function REND0(){ return Object.assign({}, (window.Premissas && Premissas.PADRAO) || {cdi:13.65, pct:100, ir:17.5, em:'2026-11-12'}); }
 function normaliza(d){
   const b = vazio();
   d = Object.assign(b, d||{});
@@ -421,8 +424,9 @@ function normaliza(d){
   d.reserva= Object.assign({v:0, em:HOJE()}, d.reserva||{});
   d.cenario = Object.assign({inicio:null, qtd:4, valor:1200, piso:null}, d.cenario||{});
   ['itens','lanc','objetivos','dicas','marcos','entr','importacoes'].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
-  ['pagos','nudge','regras','vistos','conferidas'].forEach(k=>{ if(!d[k] || typeof d[k]!=='object' || Array.isArray(d[k])) d[k] = {}; });
-  ['revisoes','desejos','contestar','resgates','vistosDet'].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
+  ['pagos','nudge','regras','vistos','conferidas','avisos'].forEach(k=>{ if(!d[k] || typeof d[k]!=='object' || Array.isArray(d[k])) d[k] = {}; });
+  ['revisoes','desejos','contestar','resgates','vistosDet','acertos'].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
+  d.rend = Object.assign(REND0(), (d.rend && typeof d.rend==='object') ? d.rend : {});
   d.seg = Object.assign({pin:null, minutos:5, discreto:false}, d.seg||{});
   if(!d.itens.some(i=>i.tipo==='mae')) d.itens.push({id:'mae', tipo:'mae', nome:'Cartão da mãe', v:0});
   d.itens.forEach(i=>{ if(!i.id) i.id=uid(); if(i.hist) i.hist.sort((a,b)=>a.de<b.de?-1:1); });
@@ -469,6 +473,7 @@ function ativo(it, m){
   if(it.de && m < it.de) return false;
   const f = fimItem(it); if(f && m > f) return false;
   if(it.so && it.so[m] === null) return false;
+  if(it.anual && +m.slice(5,7) !== +it.anual) return false;      // conta de uma vez por ano (anuidade, IPVA…)
   return true;
 }
 function valor(it, m){
@@ -565,7 +570,10 @@ function status(c, m){
 }
 const resolvida = (c,m) => { const k = status(c,m).k; return k==='pago' || k==='auto'; };
 
-/* reserva: valor informado + plano dos meses desde então */
+/* reserva: valor informado + plano dos meses desde então, com o rendimento (premissas.js) */
+const COLCHAO = 200;                                  // o que fica parado na conta corrente
+const rendDe = (saldo, dias) => window.Premissas ? Premissas.rende(saldo, dias, S.rend) : 0;
+const incertoMes = m => S.itens.filter(it=>it.tipo==='entrada' && it.incerto && ativo(it,m)).reduce((s,it)=>s+valor(it,m),0);
 function aporteMes(m, sem){
   // meses futuros: o plano. Mês atual e passados: o plano, a não ser que os gastos já passem das metas
   const P = plano(m, sem);
@@ -573,32 +581,74 @@ function aporteMes(m, sem){
   const g = gastos(m);
   return P.sobra - Math.max(g.dia, +S.metas.dia||0) - Math.max(g.out, +S.metas.out||0) - P.tExtra;
 }
+// estimativa no começo do mês atual (ou o valor informado, se ele é deste mês)
 function reservaInicio(sem){
-  const M = MES(); let r = +S.reserva.v||0, m = S.reserva.em.slice(0,7);
-  while(m < M){ r += aporteMes(m, sem); m = ymAdd(m,1); }
+  const M = MES(); let r = +S.reserva.v||0, m = S.reserva.em.slice(0,7), d0 = +S.reserva.em.slice(8,10) || 1;
+  while(m < M){ const ap = aporteMes(m, sem); r += ap + rendDe(r + ap/2, diasMes(m) - d0 + 1); d0 = 1; m = ymAdd(m,1); }
   return r;
 }
-// reserva no FIM de cada mês, a partir do atual
-function projecao(n, sem){
-  let r = reservaInicio(sem); const M = MES(), out = [];
-  for(let i=0;i<n;i++){ const m = ymAdd(M,i), P = plano(m, sem), ap = aporteMes(m, sem); r += ap; out.push({m, P, ap, r}); }
+// resgates deste mês anotados depois do valor da reserva (no mesmo dia, só os que vieram depois de anotar a
+// reserva). Os de meses anteriores já estão no plano daqueles meses (reservaInicio).
+function resgatesDesde(){
+  const R = S.reserva, ini = MES() + '-01';
+  return (S.resgates||[]).filter(r=>r.d >= ini && (r.d > R.em || (r.d===R.em && !(r.ts && R.ts && r.ts < R.ts)))).reduce((s,r)=>s + r.v, 0);
+}
+// hoje: o ponto de partida, menos os resgates anotados, mais o que rendeu desde então (estimado)
+const rendeDesde = () => S.reserva.em.slice(0,7) === MES() ? S.reserva.em : MES() + '-01';
+function rendeuAteHoje(sem){ return rendDe(reservaInicio(sem) - resgatesDesde(), Math.max(0, diasEntre(HOJE(), rendeDesde()))); }
+function reservaHoje(sem){ return reservaInicio(sem) - resgatesDesde() + rendeuAteHoje(sem); }
+// compras no cartão já feitas que só saem da conta numa fatura futura
+const cartaoFeito = m => (S.pagos[m]||{}).fatura ? 0 : lancFatura(m).filter(l=>l.d <= HOJE()).reduce((s,l)=>s+(+l.v||0),0);
+// Mês atual a partir de hoje (precisa do saldo da conta): o dinheiro que está fora da reserva (conta corrente
+// e caixinhas), mais o que ainda entra, menos o que ainda sai até o fim do mês. sem = sem plantões; semInc =
+// sem as entradas marcadas como incertas.
+function restoDoMes(sem, semInc){
+  if(!S.conta) return null;
+  const M = MES(), E = eventosCaixa(M + '-' + pad2(diasMes(M)));
+  let t = E.saldo + caixinhasVivas().reduce((s,c)=>s + (+c.v||0), 0) - COLCHAO;
+  for(const e of E.eventos){ if(e.cx || (e.plant ? sem : (e.incerto && semInc))) continue; t += e.v; }
+  return t;
+}
+// reserva no FIM de cada mês, a partir do atual: {m, P (plano), ap (saldo do plano no mês), rd (rendimento), r}
+function projecao(n, sem, semInc){
+  const M = MES(), H = HOJE(), out = [], caixa = restoDoMes(sem, semInc);
+  let r = reservaHoje(sem);
+  for(let i=0;i<n;i++){
+    const m = ymAdd(M,i), P = plano(m, sem), ap = aporteMes(m, sem) - (semInc ? incertoMes(m) : 0);
+    let fluxo, dias;
+    if(i===0){
+      dias = diasMes(M) - +H.slice(8,10) + 1;
+      fluxo = caixa != null ? caixa : reservaInicio(sem) + ap - r;    // sem o saldo da conta: o plano do mês inteiro
+    } else {
+      dias = diasMes(m);
+      fluxo = ap - (caixa != null ? cartaoFeito(m) : 0);
+    }
+    const rd = rendDe(r + fluxo/2, dias);
+    r += fluxo + rd;
+    out.push({m, P, ap, rd, r});
+  }
   return out;
 }
 function duraAte(sem){
-  let r = reservaInicio(sem); const M = MES();
-  for(let i=0;i<360;i++){ const m = ymAdd(M,i); r += aporteMes(m, sem); if(r < 0) return m; }
-  return null;
+  const p = projecao(360, sem).find(p=>p.r < 0);
+  return p ? p.m : null;
 }
-function pisoSugerido(){
-  const M = MES(); let t = 0;
-  for(let i=1;i<=6;i++) t += plano(ymAdd(M,i)).tContas;
-  return Math.round(t/6*6/500)*500;   // 6 meses das contas fixas
+// custo de um mês, pela média dos próximos 6: tudo (contas, cartão e metas) e só o essencial (contas + vida diária)
+function custoMensal(){
+  const M = MES(); let tudo = 0, ess = 0;
+  for(let i=1;i<=6;i++){ const P = plano(ymAdd(M,i)); tudo += P.fixos + P.metas; ess += P.tContas + (+S.metas.dia||0); }
+  return {tudo:tudo/6, essencial:ess/6};
 }
+function pisoSugerido(){ return Math.round(custoMensal().essencial*6/500)*500; }   // 6 meses do essencial
 function mudancas(){
   const M = MES(), lim = ymAdd(M,18), ev = [];
   S.itens.forEach(it=>{
     if(it.tipo==='mae') return;
     const sinal = it.tipo==='entrada' ? 1 : -1, f = fimItem(it);
+    if(it.anual){
+      for(let i=0;i<=18;i++){ const m = ymAdd(M,i); if(ativo(it,m)){ ev.push({m, nome:it.nome, d:sinal*valor(it,m), t:'todo ano em '+MESES[it.anual-1], u:true}); break; } }
+      return;
+    }
     const unico = !it.n && it.de && f===it.de;
     if(unico && it.de > M){ if(it.de <= lim) ev.push({m:it.de, nome:it.nome, d:sinal*valor(it,it.de), t:'só em '+ymRot(it.de), u:true}); return; }
     if(f){
@@ -716,13 +766,6 @@ function shPin(){
    contas não pagas na data, fatura, entradas certas, caixinhas separadas
    para uma conta, e o gasto do dia a dia (o que falta das metas). */
 const dataDia = (m, dia) => m + '-' + pad2(Math.min(Math.max(+dia||1,1), diasMes(m)));
-// resgates deste mês anotados depois do valor da reserva (no mesmo dia, só os que vieram depois de anotar a
-// reserva). Os de meses anteriores já estão no plano daqueles meses (reservaInicio).
-function resgatesDesde(){
-  const R = S.reserva, ini = MES() + '-01';
-  return (S.resgates||[]).filter(r=>r.d >= ini && (r.d > R.em || (r.d===R.em && !(r.ts && R.ts && r.ts < R.ts)))).reduce((s,r)=>s + r.v, 0);
-}
-const reservaHoje = () => reservaInicio() - resgatesDesde();
 // caixinha "para" uma conta já paga neste mês foi gasta nela
 const cxUsada = c => !!(c.para && (S.pagos[MES()]||{})[c.para]);
 const caixinhasVivas = () => ((S.conta && S.conta.caixinhas) || []).filter(c=>+c.v > 0 && !cxUsada(c));
@@ -731,8 +774,8 @@ function entradaVeioReal(it, m){
   const v = valor(it, m);
   return (S.entr||[]).some(e=>e.d.slice(0,7)===m && Math.abs(e.v - v) <= Math.max(1, v*0.03));
 }
-function eventosCaixa(){
-  const H = HOJE(), M = MES(), prox = ymAdd(M,1), ate = prox + '-15';
+function eventosCaixa(ateP){
+  const H = HOJE(), M = MES(), prox = ymAdd(M,1), ate = ateP || prox + '-15';
   const conta = S.conta || {v:0, em:H, caixinhas:[]};
   const desde = conta.em < H ? conta.em : H;
   const ev = []; let ajuste = 0;
@@ -769,7 +812,9 @@ function eventosCaixa(){
       if(m===M && entradaVeioReal(x.it, m)) continue;
       ev.push({d, v:x.v, n:x.it.nome, incerto:!!x.it.incerto});
     }
-    if(P.plant){ const d = dataDia(m, 5); if(d > desde && d <= ate) ev.push({d, v:P.plant, n:'Plantões (previsão)', incerto:true}); }
+    if(P.plant){ const d = dataDia(m, 5); if(d > desde && d <= ate) ev.push({d, v:P.plant, n:'Plantões (previsão)', incerto:true, plant:true}); }
+    // pagamento único de um objetivo com mês marcado: até o fim daquele mês
+    extrasDoMes(m).forEach(x=>{ const d = dataDia(m, 31); if(d <= ate) ev.push({d, v:-x.v, n:x.o.nome + ': ' + x.i.n, id:'obj'}); });
   }
   // o que já aconteceu entre o saldo informado e hoje
   S.lanc.forEach(l=>{ if(l.d > desde && l.d <= H && l.f!=='cartao' && l.f!=='mae') ajuste -= +l.v||0; });
@@ -793,7 +838,7 @@ function eventosCaixa(){
   for(let k = dia; k <= dm; k++) if(porDia > 0.5) ev.push({d:dataDia(M,k), v:-porDia, n:'dia a dia'});
   const porDiaProx = ((+S.metas.dia||0) + (+S.metas.out||0)) / diasMes(prox);
   for(let k = 1; k <= 15; k++) ev.push({d:dataDia(prox,k), v:-porDiaProx, n:'dia a dia'});
-  return {saldo: Math.round(((+conta.v||0) + ajuste)*100)/100, eventos:ev, fontes, ate, hoje:H};
+  return {saldo: Math.round(((+conta.v||0) + ajuste)*100)/100, eventos:ev.filter(e=>e.d <= ate), fontes, ate, hoje:H};
 }
 function planoCaixa(){
   if(!window.Caixa || !S.conta) return null;
@@ -834,6 +879,7 @@ function cardCaixa(){
         ${s.d<=addDia(HOJE(),2)?`<button class="btn sm pri" data-act="resgatei" data-v="${s.d}">${s.v>0?'Já resgatei':'Já passei'}</button>`:''}</div>`).join('')}</div>
       <div class="tot"><span class="small mut2">até ${ddmm(r.ate)} · a conta nunca fica abaixo de R$ 200</span><span class="num" style="font-size:18px">${brl(r.total,0)}</span></div>`
       : `<div class="empty">Nada a tirar da reserva até ${ddmm(r.ate)}. O saldo da conta cobre tudo.</div>`}
+    ${r.saques.some(x=>x.v>0)?`<div class="tiny mut" style="padding:0 16px 8px">É o valor que precisa cair na conta. Resgate primeiro a aplicação mais antiga (paga menos IR) e evite a que tem menos de 30 dias (tem IOF).</div>`:''}
     ${r.incertos.length?`<div class="tiny mut" style="padding:0 16px 12px">Não contei com ${r.incertos.map(x=>esc(x.n)+' ('+brl(x.v,0)+', '+ddmm(x.d)+')').join(' e ')}: é incerto. ${r.economia?`Se cair, tire ${brl(r.economia,0)} a menos (ou devolva para a reserva).`:''}</div>`:''}
   </div>`;
 }
@@ -960,7 +1006,7 @@ function shRev(){
       :'<div class="nota">Todos os comprovantes do mês guardados. ✓</div>'}
       ${prox()}`;
   }
-  const r0 = reservaInicio(), PJ = projecao(4), alvo = PJ[3], piso = +S.cenario.piso||0;
+  const r0 = reservaHoje(), PJ = projecao(4), alvo = PJ[3], piso = +S.cenario.piso||0;
   const folga = piso ? Math.min(...PJ.map(p=>p.r)) - piso : null;
   return topo + `<div class="big" style="font-size:24px;margin:6px 0">4. Como está</div>
     <div class="card"><div class="small mut2">Reserva hoje</div><div class="big" style="font-size:32px">${brl(r0,0)}</div>
@@ -994,6 +1040,14 @@ function cardDesejos(){
 }
 
 /* ─────────── PAINEL ─────────── */
+// mês passado com gastos lançados (15 ou mais) e 15% ou mais acima de alguma meta
+function calibragem(M){
+  if(S.avisos.calib === M) return null;
+  const m = ymAdd(M,-1), g = gastos(m);
+  if(g.L.length < 15) return null;
+  const itens = ['dia','out'].map(k=>({k, real:g[k], meta:+S.metas[k]||0})).filter(x=>x.meta > 0 && x.real >= x.meta*1.15 && x.real - x.meta >= 100);
+  return itens.length ? {m, itens, dif:itens.reduce((s,x)=>s + x.real - x.meta, 0)} : null;
+}
 function avisosTopo(K){
   const out = [];
   // começou um mês novo e a reserva é de antes
@@ -1004,6 +1058,19 @@ function avisosTopo(K){
       <div class="btns"><button class="btn sm" data-act="reserva-est">Usar estimativa</button><button class="btn sm pri" data-act="reserva">Atualizar valor</button></div>
     </div>`);
   }
+  // o mês passado ficou bem acima das metas: a previsão usa as metas, então pergunta qual vale
+  const cal = calibragem(K.M);
+  if(cal) out.push(`<div class="nota">
+      <div style="font-weight:600;margin-bottom:2px">Em ${mesNome(cal.m)} você gastou mais que a meta</div>
+      <div class="small mut2" style="margin-bottom:10px">${cal.itens.map(x=>`${esc(ENV[x.k].n)}: <b>${brl(x.real,0)}</b> (meta ${brl(x.meta,0)})`).join(' · ')}. A previsão usa as metas. Se os próximos meses forem iguais, a reserva cai <b>${brl(cal.dif,0)} a mais por mês</b> do que o app mostra.</div>
+      <div class="btns"><button class="btn sm" data-act="calib-manter">Manter as metas</button><button class="btn sm pri" data-act="calib-usar">Usar o gasto real</button></div>
+    </div>`);
+  // taxas do rendimento conferidas há mais de 6 meses
+  if(window.Premissas && Premissas.antiga(S.rend, K.H) && reservaHoje() > 0) out.push(`<div class="nota">
+      <div style="font-weight:600;margin-bottom:2px">Os juros mudaram?</div>
+      <div class="small mut2" style="margin-bottom:10px">Para calcular o rendimento da reserva, o app usa CDI de <b>${fmt(S.rend.cdi,2)}% ao ano</b>, conferido em ${ddmm(S.rend.em)}/${S.rend.em.slice(0,4)}. O CDI fica uns 0,10 abaixo da Selic.</div>
+      <div class="btns"><button class="btn sm" data-act="rend-ok">Continua igual</button><button class="btn sm pri" data-act="ajustes">Ajustar</button></div>
+    </div>`);
   // primeiro uso: o que já foi gasto no mês antes do app
   if(S.onboard && S.onboard.mes===K.M){
     const o = S.onboard;
@@ -1019,6 +1086,14 @@ function avisosTopo(K){
     </div>`);
   }
   return out;
+}
+// de onde vem o número da reserva de hoje (quando o valor informado é deste mês)
+function explicaReserva(){
+  const R = S.reserva; if(R.em.slice(0,7) !== MES()) return '';
+  const rs = resgatesDesde(), rd = rendeuAteHoje(), partes = [];
+  if(rs > 0) partes.push('resgatou ' + brl(rs,0));
+  if(rd >= 1) partes.push('rendeu ~' + brl(rd,0));
+  return partes.length ? `${brl(R.v,0)} em ${ddmm(R.em)}; desde então ${partes.join(' e ')}` : '';
 }
 const proxMarco = () => S.marcos.filter(x=>x.d>=HOJE()).sort((a,b)=>a.d<b.d?-1:1)[0];
 const diasAte = d => Math.round((dataD(d) - dataD(HOJE()))/864e5);
@@ -1051,6 +1126,13 @@ function vPainel(){
   if(!piso) veredito = `Defina um <b>piso</b> — o mínimo que você não quer tocar — pra eu dizer quanto dá pra aproveitar.`;
   else if(folga >= 0) veredito = `Até ${mesNome(alvo.m)} você fica <b>${brl(folga,0)} acima do seu piso</b>.`;
   else veredito = `<span class="alerta">Em ${mesNome(minP.m)} a reserva fica ${brl(-folga,0)} abaixo do piso.</span>`;
+  // e se o dinheiro marcado como incerto não vier?
+  const PI = projecao(4, false, true), minI = PI.reduce((a,p)=>p.r<a.r?p:a, PI[0]);
+  const incNomes = S.itens.filter(it=>it.tipo==='entrada' && it.incerto && PJ.some(p=>ativo(it,p.m) && valor(it,p.m) > 0)).map(it=>it.nome);
+  const temInc = incNomes.length && alvo.r - PI[3].r > 1, folgaI = piso ? minI.r - piso : null;
+  if(temInc) veredito += ` Se não entrar o dinheiro incerto de ${esc(incNomes.join(', '))}, ` + (!piso ? `fica em <b>${brl(PI[3].r,0)}</b>.`
+    : folgaI >= 0 ? `ainda fica ${brl(folgaI,0)} acima do piso.` : `<span class="alerta">fica ${brl(-folgaI,0)} abaixo do piso em ${mesNome(minI.m)}.</span>`);
+  const exR = explicaReserva();
   out.push(`<div class="card hero" style="padding:18px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
       <button data-act="reserva" class="limpo" style="text-align:left"><div class="lbl">reserva hoje</div>
@@ -1058,6 +1140,7 @@ function vPainel(){
       <div style="text-align:right"><div class="lbl">fim de ${mesNome(alvo.m)}</div>
         <div class="big" style="font-size:30px;margin-top:2px">${sbrl(alvo.r,0)}</div></div>
     </div>
+    ${exR?`<div class="tiny" style="opacity:.8;margin-top:4px">${exR}</div>`:''}
     ${miniReserva(pts, piso)}
     <div class="small" style="margin-top:10px;line-height:1.45">${veredito}</div>
     <div class="tiny mut" style="margin-top:4px">Cenário: ${esc(textoCenario())}. <button class="limpo lnk-h" data-act="cen">mudar</button></div>
@@ -1070,6 +1153,7 @@ function vPainel(){
       <div class="lbl">livre para aproveitar até ${ymRot(alvo.m)}</div>
       ${folga > 0 ? `<div class="big ok" style="font-size:40px;margin:4px 0 4px">${brl(folga,0)}</div>
         <div class="small mut2">Além do que já está no plano (as metas de vida diária e outros gastos, ${brl(+S.metas.dia+(+S.metas.out),0)}/mês, já contam). Dá uns <b>${brl(folga/3,0)} por mês</b> sem passar do piso.</div>
+        ${temInc?`<div class="tiny mut" style="margin-top:6px">Isso conta com dinheiro incerto. Sem ele, ${folgaI > 0 ? 'sobram '+brl(folgaI,0) : 'não sobra nada acima do piso'}.</div>`:''}
         ${mediaDepois < -1 ? `<div class="tiny mut" style="margin-top:6px">Depois de ${ymRot(alvo.m)} a reserva ainda cai ~${brl(-mediaDepois,0)}/mês nesse cenário${C.inicio?'':' até os plantões começarem'}.</div>`:''}`
       : `<div class="big warn" style="font-size:32px;margin:4px 0 4px">R$ 0</div>
         <div class="small mut2">Nesse cenário não sobra nada acima do piso até ${ymRot(alvo.m)}. O que mais muda o quadro é quando entra o primeiro plantão — e as metas mensais (em Ajustes).</div>`}
@@ -1078,7 +1162,7 @@ function vPainel(){
     const sug = pisoSugerido();
     out.push(`<div class="nota">
       <div style="font-weight:600;margin-bottom:2px">Qual o piso da sua reserva?</div>
-      <div class="small mut2" style="margin-bottom:10px">É o valor que fica guardado pra emergência, aconteça o que acontecer. O que passar disso é seu pra aproveitar.${sug?` Uma referência comum: 6 meses das contas fixas ≈ <b>${brl(sug,0)}</b>.`:''}</div>
+      <div class="small mut2" style="margin-bottom:10px">É o valor que fica guardado pra emergência, aconteça o que acontecer. O que passar disso é seu pra aproveitar.${sug?` Uma referência comum: 6 meses do essencial (contas + vida diária) ≈ <b>${brl(sug,0)}</b>.`:''}</div>
       <div class="btns">${sug?`<button class="btn sm" data-act="piso" data-v="${sug}">Usar ${k1(sug)}</button>`:''}<button class="btn sm pri" data-act="cen">Definir piso</button></div>
     </div>`);
   }
@@ -1112,7 +1196,7 @@ function vPainel(){
         <span style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
           <b style="font-weight:600">${cap(mesNome(p.m))}${i===0?' <span class="tiny mut" style="font-weight:400">agora</span>':''}</b>
           <span class="num ${p.ap<0?'warn':'ok'}" style="font-size:17px">${pbrl(p.ap,0)}</span></span>
-        <span class="tiny mut">entra ${brl(p.P.entra,0)} · sai ${brl(p.P.sai,0)} · reserva ${sbrl(p.r,0)}</span>
+        <span class="tiny mut">entra ${brl(p.P.entra,0)} · sai ${brl(p.P.sai,0)}${p.rd>=1?' · rende '+brl(p.rd,0):''} · reserva ${sbrl(p.r,0)}</span>
         ${E.concat(mks.map(x=>({nome:x.t, t:ddmm(x.d), d:0, marco:true}))).map(e=>`<span class="tiny mut2">· ${esc(e.nome)} — ${esc(e.t)}${e.marco?'':' <span class="num">'+pbrl(e.d,0)+'</span>'}</span>`).join('')}
       </button>`;}).join('')}</div>
   </div>`);
@@ -1369,6 +1453,7 @@ function linhaItem(x, m){
   const f = fimItem(it);
   if(it.n) sub.push(f===m ? 'última parcela' : 'até '+ymRot(f));
   else if(f) sub.push(f===m && it.de===m ? 'só este mês' : 'até '+ymRot(f));
+  if(it.anual) sub.push('todo ano em '+MESES[it.anual-1]);
   if(it.tipo==='mae') sub.push('ela paga, fora da reserva');
   if(it.so && it.so[m]!=null) sub.push('valor só deste mês');
   return `<button class="r" data-act="ed-item" data-id="${it.id}" data-m="${m}">
@@ -1499,7 +1584,7 @@ function frasePrazo(ate, M){
 }
 function vFuturo(){
   const out = [], M = MES(), C = S.cenario, piso = +C.piso||0;
-  const r0 = reservaInicio();
+  const r0 = reservaHoje(), custo = custoMensal(), exR = explicaReserva();
   const PJ = projecao(12), PS = projecao(12, true);
   const ate = duraAte(), ateS = duraAte(true);
   const media = PJ.reduce((s,p)=>s+p.ap,0)/PJ.length;
@@ -1510,7 +1595,7 @@ function vFuturo(){
   out.push(`<button class="card hero" data-act="reserva" style="text-align:left;width:100%;padding:18px">
     <div class="lbl">reserva${estim?' (estimada)':''}</div>
     <div class="big" style="font-size:52px;margin:4px 0 2px">${brl(r0,0)}</div>
-    <div class="tiny mut">${estim?'pelo plano · você informou '+brl(S.reserva.v,0)+' em '+ddmm(S.reserva.em):'atualizada em '+ddmm(S.reserva.em)} · tocar para atualizar</div>
+    <div class="tiny mut">${estim?'pelo plano · você informou '+brl(S.reserva.v,0)+' em '+ddmm(S.reserva.em):(exR||'atualizada em '+ddmm(S.reserva.em))} · tocar para atualizar</div>
     <div style="border-top:1px solid color-mix(in srgb,var(--on-hero) 20%,transparent);margin:14px 0 10px"></div>
     <div class="small" style="line-height:1.5">${frase} Média dos próximos 12 meses: <b>${pbrl(media,0)}</b>/mês.</div>
   </button>`);
@@ -1522,7 +1607,8 @@ function vFuturo(){
     <div class="rows" style="margin:0 -16px">
       <div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>Primeiro dinheiro de plantão</b></span><span class="v" style="font-size:16px">${C.inicio?cap(mesNome(C.inicio))+' '+C.inicio.slice(0,4):'ainda não sei'}</span></div>
       <div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>Plantões por mês</b><span>${C.qtd} × ${brl(C.valor,0)} líquido</span></span><span class="v" style="font-size:16px">${brl(rendaPlantao(),0)}</span></div>
-      <div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>Piso da reserva</b><span>o que fica guardado pra emergência</span></span><span class="v" style="font-size:16px">${piso?brl(piso,0):'—'}</span></div>
+      <div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>Piso da reserva</b><span>${piso&&custo.essencial>0?'paga '+fmt(piso/custo.essencial,1)+' meses do essencial (contas + vida diária)':'o que fica guardado pra emergência'}</span></span><span class="v" style="font-size:16px">${piso?brl(piso,0):'—'}</span></div>
+      ${custo.tudo>0&&r0>0?`<div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>Fôlego da reserva</b><span>se não entrasse nada, gastando ${brl(custo.tudo,0)}/mês</span></span><span class="v" style="font-size:16px">${fmt(r0/custo.tudo,1)} meses</span></div>`:''}
       ${mk?`<div class="r" style="min-height:0;padding:8px 16px"><span class="tx"><b>${esc(mk.t)}</b></span><span class="v" style="font-size:16px">${ddmm(mk.d)}</span></div>`:''}
     </div>
   </div>`);
@@ -1563,11 +1649,11 @@ function vFuturo(){
   // mês a mês
   out.push(`<div class="card flush">
     <div class="hd" style="padding:14px 16px 0;margin-bottom:0"><span class="lbl">mês a mês</span></div>
-    <table class="tb"><thead><tr><th>mês</th><th>entra</th><th>sai</th><th>reserva</th></tr></thead><tbody>
-    ${PJ.map(p=>`<tr><td><button class="limpo" data-act="ver-mes" data-v="${p.m}">${ymRot(p.m)}</button></td><td>${fmt(p.P.entra,0)}</td><td>${fmt(p.P.sai,0)}</td>
+    <table class="tb"><thead><tr><th>mês</th><th>entra</th><th>sai</th><th>rende</th><th>reserva</th></tr></thead><tbody>
+    ${PJ.map(p=>`<tr><td><button class="limpo" data-act="ver-mes" data-v="${p.m}">${ymRot(p.m)}</button></td><td>${fmt(p.P.entra,0)}</td><td>${fmt(p.P.sai,0)}</td><td>${fmt(p.rd,0)}</td>
       <td class="${p.r<0||(piso&&p.r<piso)?'warn':''}">${(p.r<0?'−':'')+fmt(p.r,0)}</td></tr>`).join('')}
     </tbody></table>
-    <div class="tiny mut" style="padding:8px 16px 12px">“Entra” inclui os plantões do cenário. “Sai” = contas + cartão + metas de vida diária e outros + pagamentos únicos dos objetivos.</div>
+    <div class="tiny mut" style="padding:8px 16px 12px">“Entra” inclui os plantões do cenário. “Sai” = contas + cartão + metas de vida diária e outros + pagamentos únicos dos objetivos. “Rende” = rendimento estimado da reserva, já sem o imposto (${fmt(S.rend.pct,0)}% do CDI de ${fmt(S.rend.cdi,2)}% ao ano; mude em Ajustes).${S.conta?' O mês atual parte do saldo de hoje.':''}</div>
   </div>`);
 
   // objetivos
@@ -1700,7 +1786,7 @@ function salvarLanc(){
 function abrirItem(id, m, tipo){
   if(id){
     const it = S.itens.find(i=>i.id===id); if(!it) return;
-    const rep = it.n ? 'parc' : (it.ate && it.de===it.ate) ? 'unico' : it.ate ? 'ate' : 'sempre';
+    const rep = it.anual ? 'anual' : it.n ? 'parc' : (it.ate && it.de===it.ate) ? 'unico' : it.ate ? 'ate' : 'sempre';
     UI.ed = {id, m, tipo:it.tipo, nome:it.nome, v:ativo(it,m)?valor(it,m):(+it.v||0), dia:it.dia||'', auto:!!it.auto,
       rep, k:it.n?parcK(it,m):1, n:it.n||2, ate:it.ate||ymAdd(m,2), escopo:'diante', incerto:!!it.incerto};
   } else {
@@ -1717,7 +1803,7 @@ function shItem(){
       <button class="btn blk ghost dng" data-act="del-item" data-v="tudo">Apagar de vez (todos os meses)</button>
     </div>`;
   const mae = E.tipo==='mae';
-  const reps = [['sempre','Todo mês'],['unico','Só '+ymRot(m)],['parc','Parcelado'],['ate','Até um mês']];
+  const reps = [['sempre','Todo mês'],['unico','Só '+ymRot(m)],['parc','Parcelado'],['ate','Até um mês'],['anual','Todo ano em '+MESES[+m.slice(5)-1]]];
   return `<div class="sh-hd"><h2>${it?'Editar':'Nova '+(E.tipo==='entrada'?'entrada':E.tipo==='conta'?'conta':'compra no cartão')}</h2><button class="x" data-act="fechar">fechar</button></div>
   ${mae?'':`<label class="fld"><span>Nome</span><input class="inp" id="e-nome" value="${esc(E.nome)}" placeholder="${E.tipo==='entrada'?'ex.: Bolsa':'ex.: Internet'}" autocomplete="off"></label>`}
   ${!mae&&!it?`<div class="fld"><span>Tipo</span><div class="chips">${['entrada','conta','cartao'].map(t=>`<button class="chip${E.tipo===t?' on':''}" data-act="e-tipo" data-v="${t}">${TIPOS[t]}</button>`).join('')}</div></div>`:''}
@@ -1737,6 +1823,7 @@ function shItem(){
     <label class="fld"><span>Em ${ymRot(m)} é a parcela</span><input class="inp n" id="e-k" inputmode="numeric" value="${E.k}"></label>
     <label class="fld"><span>de</span><input class="inp n" id="e-n" inputmode="numeric" value="${E.n}"></label></div>`:''}
   ${E.rep==='ate'?`<label class="fld"><span>Último mês</span><input class="inp" id="e-ate" type="month" value="${E.ate}"></label>`:''}
+  ${E.rep==='anual'?`<div class="tiny mut" style="margin:-6px 0 10px">Para o que vem uma vez por ano: anuidade do conselho, IPVA, IPTU, seguro. Entra na previsão só nesse mês.</div>`:''}
   ${E.tipo==='conta'?`<label class="sw"><input type="checkbox" id="e-auto"${E.auto?' checked':''}> Débito automático (não precisa marcar como paga)</label>`:''}
   ${E.tipo==='entrada'?`<label class="sw"><input type="checkbox" id="e-incerto"${E.incerto?' checked':''}> Dinheiro incerto (o app não conta com ele para pagar contas)</label>`:''}`}
   <button class="btn pri blk" data-act="salvar-item" style="margin-top:8px;min-height:50px">Salvar</button>
@@ -1777,8 +1864,9 @@ function salvarItem(){
     if(E.tipo==='entrada'||E.tipo==='conta'){ if(E.dia) it.dia = E.dia; else delete it.dia; }
     if(E.tipo==='conta' && E.auto) it.auto = true; else delete it.auto;
     if(E.tipo==='entrada' && E.incerto) it.incerto = true; else delete it.incerto;
-    delete it.n; delete it.ate;
-    if(E.rep==='parc'){ it.n = E.n; it.de = ymAdd(m, -(E.k-1)); }
+    delete it.n; delete it.ate; delete it.anual;
+    if(E.rep==='anual') it.anual = +m.slice(5,7);
+    else if(E.rep==='parc'){ it.n = E.n; it.de = ymAdd(m, -(E.k-1)); }
     else if(E.rep==='unico'){ it.de = m; it.ate = m; }
     else if(E.rep==='ate'){ it.ate = E.ate < (it.de||m) ? (it.de||m) : E.ate; }
   }
@@ -1796,10 +1884,12 @@ function delItem(modo){
 
 /* reserva */
 function shReserva(){
-  const est = reservaHoje();
+  const est = reservaHoje(), ult = S.acertos[S.acertos.length-1];
   return `<div class="sh-hd"><h2>Quanto tem na reserva?</h2><button class="x" data-act="fechar">fechar</button></div>
-  <div class="small mut2" style="margin-bottom:12px">Some o que está guardado (CDB, poupança, investimentos). O app usa esse valor como ponto de partida.</div>
-  <label class="fld"><span>Valor hoje (R$)</span><input class="inp n" id="r-v" inputmode="decimal" value="${fmtIn(Math.round(est*100)/100)}"></label>
+  <div class="small mut2" style="margin-bottom:12px">Some o que está guardado (CDB, poupança, investimentos). Se o banco mostrar, use o <b>valor líquido</b>: o que cairia na conta se você resgatasse tudo hoje.</div>
+  <label class="fld"><span>Valor hoje (R$)</span><input class="inp n" id="r-v" inputmode="decimal" value="${fmtIn(Math.round(est*100)/100)}">
+    <span class="tiny mut">O app estima ${brl(est,0)} hoje${explicaReserva()?' ('+explicaReserva()+')':''}.</span></label>
+  ${ult?`<div class="tiny mut" style="margin-bottom:12px">Na última conferência (${ddmm(ult.d)}) o app previa ${brl(ult.prev,0)} e era ${brl(ult.real,0)}: diferença de ${pbrl(ult.real-ult.prev,0)}.</div>`:''}
   <button class="btn pri blk" data-act="salvar-reserva" style="min-height:50px">Salvar</button>`;
 }
 
@@ -1808,10 +1898,9 @@ function simOut(){
   const v = UI.sim, M = MES(), g = gastos(M);
   const livreOut = Math.max((+S.metas.out||0) - g.out, 0);
   const doOut = Math.min(livreOut, v), daRes = v - doOut;
-  const depois = reservaInicio() - daRes;
-  let rr = depois, ate = null;
-  for(let i=0;i<360;i++){ rr += plano(ymAdd(M,i)).aporte; if(rr<0){ ate = ymAdd(M,i); break; } }
-  const ate0 = duraAte();
+  const depois = reservaHoje() - daRes;
+  const PJ = projecao(360), acaba = PJ.find(p=>p.r - daRes < 0), ate = acaba ? acaba.m : null;
+  const acaba0 = PJ.find(p=>p.r < 0), ate0 = acaba0 ? acaba0.m : null;
   const perde = ate0 && ate ? ymDiff(ate0, ate) : 0;
   let ver;
   if(!v) ver = 'Digite um valor.';
@@ -1883,8 +1972,9 @@ function shCen(){
     <label class="fld"><span>Plantões por mês</span><input class="inp n" id="c-qtd" inputmode="numeric" value="${C.qtd||''}" placeholder="0"></label>
     <label class="fld"><span>Líquido de cada (R$)</span><input class="inp n" id="c-val" inputmode="decimal" value="${C.valor?fmtIn(C.valor):''}" placeholder="0,00"></label>
   </div>
+  <div class="tiny mut" style="margin:-4px 0 10px">Líquido = o que cai na conta. Do valor combinado costuma sair uns 10% entre imposto e INSS (PJ no Simples, ou pessoa física até R$ 5 mil por mês). Confirme com a contadora.</div>
   <label class="fld"><span>Piso da reserva (R$)</span><input class="inp n" id="c-piso" inputmode="decimal" value="${C.piso?fmtIn(C.piso):''}" placeholder="${sug?fmtIn(sug):'0,00'}">
-    <span class="tiny mut">O mínimo que fica guardado pra emergência, aconteça o que acontecer.${sug?` Referência: 6 meses das suas contas fixas ≈ ${brl(sug,0)}.`:''}</span></label>
+    <span class="tiny mut">O mínimo que fica guardado pra emergência, aconteça o que acontecer.${sug?` Referência: 6 meses do essencial (contas + vida diária) ≈ ${brl(sug,0)}. Com renda que varia, como plantão, o comum é de 6 a 12 meses.`:''}</span></label>
   <div class="lbl" style="margin:16px 0 4px">datas importantes</div>
   ${UI.cen.marcos.map((x,k)=>`<div class="r" style="padding:6px 0;min-height:0"><span class="tx"><b>${esc(x.t)}</b><span>${ddmm(x.d)}/${x.d.slice(0,4)}</span></span>
     <button class="x" data-act="c-del-marco" data-v="${k}" aria-label="Remover ${esc(x.t)}" style="font-size:22px;color:var(--mut)">×</button></div>`).join('')}
@@ -2676,13 +2766,13 @@ function shTabela(){
   const L = S.itens.filter(it=>tipos.includes(it.tipo) && ativo(it,m));
   const tot = L.reduce((s,it)=>s+valor(it,m),0);
   return hd + `<div class="tbl">${L.map(it=>{
-    const rep = it.n ? 'parc' : it.ate ? 'ate' : 'sempre';
+    const rep = it.anual ? 'anual' : it.n ? 'parc' : it.ate ? 'ate' : 'sempre';
     return `<div class="tl" data-id="${it.id}">
       <input class="inp" data-tb="nome" value="${esc(it.nome)}" aria-label="Nome" style="flex:1 1 180px">
       ${aba==='entradas'?'':`<select class="inp" data-tb="tipo" aria-label="Onde paga" style="flex:0 0 116px"><option value="conta"${it.tipo==='conta'?' selected':''}>Conta</option><option value="cartao"${it.tipo==='cartao'?' selected':''}>No cartão</option></select>`}
       <input class="inp n" data-tb="v" inputmode="decimal" value="${fmtIn(valor(it,m))}" aria-label="Valor" style="flex:0 0 108px;text-align:right">
       ${it.tipo==='cartao'?'<span style="flex:0 0 64px"></span>':`<input class="inp n" data-tb="dia" inputmode="numeric" value="${it.dia||''}" placeholder="dia" aria-label="Dia" style="flex:0 0 64px;text-align:center">`}
-      <select class="inp" data-tb="rep" aria-label="Repete" style="flex:0 0 118px"><option value="sempre"${rep==='sempre'?' selected':''}>Todo mês</option><option value="parc"${rep==='parc'?' selected':''}>Parcelado</option><option value="ate"${rep==='ate'?' selected':''}>Até…</option></select>
+      <select class="inp" data-tb="rep" aria-label="Repete" style="flex:0 0 118px"><option value="sempre"${rep==='sempre'?' selected':''}>Todo mês</option><option value="parc"${rep==='parc'?' selected':''}>Parcelado</option><option value="ate"${rep==='ate'?' selected':''}>Até…</option><option value="anual"${rep==='anual'?' selected':''}>Todo ano</option></select>
       ${rep==='parc'?`<span class="tparc" style="flex:0 0 150px"><input class="inp n" data-tb="k" inputmode="numeric" value="${parcK(it,m)}" aria-label="Parcela atual"><span>de</span><input class="inp n" data-tb="n" inputmode="numeric" value="${it.n}" aria-label="Total de parcelas"></span>`
         : rep==='ate'?`<input class="inp" type="month" data-tb="ate" value="${it.ate||''}" aria-label="Último mês" style="flex:0 0 150px">`:'<span class="sopc" style="flex:0 0 150px"></span>'}
       <button class="x" data-act="tb-del" data-v="${it.id}" aria-label="Tirar do plano" style="flex:0 0 32px;font-size:20px;color:var(--mut)">${UI.conf==='tb:'+it.id?'<span class="warn" style="font-size:12px">tirar?</span>':'×'}</button></div>`;}).join('')
@@ -2711,8 +2801,8 @@ function editarTabela(inp){
   }
   else if(campo==='dia'){ const d = Math.min(Math.max(parseInt(val,10)||0,0),31); if(d) it.dia = d; else delete it.dia; }
   else if(campo==='rep'){
-    delete it.n; delete it.ate;
-    if(val==='parc'){ it.n = 2; it.de = m; } else if(val==='ate') it.ate = ymAdd(m,2);
+    delete it.n; delete it.ate; delete it.anual;
+    if(val==='parc'){ it.n = 2; it.de = m; } else if(val==='ate') it.ate = ymAdd(m,2); else if(val==='anual') it.anual = +m.slice(5,7);
   }
   else if(campo==='k' || campo==='n'){
     const linhaK = linha.querySelector('[data-tb="k"]'), linhaN = linha.querySelector('[data-tb="n"]');
@@ -2744,6 +2834,12 @@ function shAjustes(){
   <div class="lbl" style="margin-bottom:8px">metas por mês</div>
   <label class="fld"><span>Vida diária — comida fora, mercado, rolê, transporte</span><input class="inp n" data-cfg="metas.dia" inputmode="decimal" value="${fmtIn(S.metas.dia)}"></label>
   <label class="fld"><span>Outros gastos — compras, saúde, imprevistos</span><input class="inp n" data-cfg="metas.out" inputmode="decimal" value="${fmtIn(S.metas.out)}"></label>
+  <div class="lbl" style="margin:18px 0 8px">rendimento da reserva</div>
+  <div class="row2">
+    <label class="fld"><span>CDI hoje (% ao ano)</span><input class="inp n" data-cfg="rend.cdi" inputmode="decimal" value="${fmtIn(S.rend.cdi)}"></label>
+    <label class="fld"><span>Rende quanto do CDI (%)</span><input class="inp n" data-cfg="rend.pct" inputmode="decimal" value="${fmtIn(S.rend.pct)}"></label>
+  </div>
+  <div class="tiny mut" id="rend-info" style="margin:-4px 0 4px">${esc(rendInfo())}</div>
   <div class="lbl" style="margin:18px 0 8px">cartão de crédito</div>
   <div class="row2">
     <label class="fld"><span>Melhor dia de compra</span><input class="inp n" data-cfg="cartao.fecha" inputmode="numeric" value="${S.cartao.fecha||''}" placeholder="—"></label>
@@ -2784,6 +2880,12 @@ function shAjustes(){
       <div class="btns"><button class="btn sm" data-act="cancelar">Cancelar</button><button class="btn sm pri" data-act="reset-ok">Apagar tudo</button></div></div>`
     :`<button class="btn blk ghost dng" data-act="reset">Apagar tudo e recomeçar</button>`}
   <div class="tiny mut" style="text-align:center;margin:22px 0 30px">Financeiro · v2</div>`;
+}
+
+function rendInfo(){
+  if(!window.Premissas) return '';
+  const mes = Math.max(reservaHoje(),0) * Premissas.taxaMes(S.rend);
+  return `Hoje dá uns ${brl(mes,0)} por mês, já sem o imposto de renda (~${fmt(S.rend.ir,1)}% do rendimento). A previsão soma isso. O CDI fica uns 0,10 abaixo da Selic; a porcentagem aparece no app do banco (ex.: “100% do CDI”). Conferido em ${ddmm(S.rend.em)}.`;
 }
 
 /* ══════════════════ ações ══════════════════ */
@@ -2899,7 +3001,17 @@ document.addEventListener('click', e => {
 
     case 'reserva': abrir('reserva'); break;
     case 'reserva-est': snap(); set(s=>{ s.reserva = {v:Math.round(reservaHoje()*100)/100, em:HOJE(), ts:Date.now()}; }); toast('Reserva atualizada', true); break;
-    case 'salvar-reserva': { const val = nnum(document.getElementById('r-v').value); snap(); S.reserva = {v:val, em:HOJE(), ts:Date.now()}; save(); fechar(); render(); toast('Reserva atualizada', true); break; }
+    case 'salvar-reserva': { const val = nnum(document.getElementById('r-v').value), prev = reservaHoje(); snap();
+      // previsto x real: guarda para mostrar o quanto a previsão acerta (só se passaram uns dias e havia um valor antes)
+      const compara = diasEntre(HOJE(), S.reserva.em) >= 3 && S.reserva.v > 0 && val > 0;
+      if(compara) S.acertos = S.acertos.concat([{id:uid(), d:HOJE(), prev:Math.round(prev), real:Math.round(val)}]).slice(-24);
+      S.reserva = {v:val, em:HOJE(), ts:Date.now()}; save(); fechar(); render();
+      toast('Reserva atualizada' + (compara && Math.abs(val - prev) >= 1 ? ' · ' + pbrl(val - prev,0) + ' em relação ao previsto' : ''), true); break; }
+    case 'rend-ok': set(s=>{ s.rend.em = HOJE(); }); break;
+    case 'calib-manter': set(s=>{ s.avisos.calib = MES(); }); toast('Metas mantidas'); break;
+    case 'calib-usar': { const c = calibragem(MES()); if(!c) break; snap();
+      set(s=>{ c.itens.forEach(x=>{ s.metas[x.k] = Math.ceil(x.real/50)*50; }); s.avisos.calib = MES(); });
+      toast('Previsão ajustada ao gasto real', true); break; }
 
     case 'pagar': {
       const m = b.dataset.m, id = b.dataset.id;
@@ -3123,6 +3235,7 @@ document.addEventListener('input', e => {
   if(t.dataset.cfg){
     const [a,k] = t.dataset.cfg.split('.');
     S[a][k] = a==='cartao' ? (Math.min(Math.max(parseInt(t.value,10)||0,0),31) || null) : nnum(t.value);
+    if(a==='rend'){ S.rend.em = HOJE(); const i = document.getElementById('rend-info'); if(i) i.textContent = rendInfo(); }
     save(); return;
   }
 });
