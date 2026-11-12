@@ -139,6 +139,7 @@ try {
     const c = await page.evaluate(() => calibragem(MES()));
     assert.equal(c.m, '2026-02');
     assert.deepEqual(c.itens.map(x => [x.k, x.real, x.meta]), [['dia', 800, 600]]);
+    await page.click('[data-act="calib"]');            // o aviso fica no "Agora" e abre a decisão
     await page.click('[data-act="calib-usar"]');
     const d = await page.evaluate(() => ({ metas: S.metas, de_novo: calibragem(MES()) }));
     assert.equal(d.metas.dia, 800);

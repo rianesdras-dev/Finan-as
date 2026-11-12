@@ -6,12 +6,12 @@ tela de início.
 
 ## O que tem
 
-- **Painel (entrada):** a reserva hoje e no fim de cada um dos próximos 3 meses (com o
-  piso marcado), quanto fica **livre para aproveitar** acima do piso, o cenário de
-  **quando cai o primeiro dinheiro de plantão** (toque no mês e tudo recalcula), o que
-  muda em cada mês (bolsas que acabam, parcelas que terminam, pagamentos da formatura,
-  datas como a prova), quanto dá pra gastar hoje, envelopes, para onde foi o dinheiro,
-  contas a pagar, cartão e objetivos.
+- **Painel (entrada):** em blocos. **Agora** (o que fazer e decidir, num lugar só); a
+  **reserva** hoje e no fim de cada um dos próximos 3 meses, com o piso e quanto fica
+  **livre para aproveitar**; **Este mês** (quanto dá pra gastar hoje com os envelopes,
+  contas a pagar, quando tirar da reserva, para onde foi o dinheiro); **Próximos meses**
+  (quando cai o primeiro dinheiro de plantão e o efeito mês a mês); e **Mais** (cartão,
+  objetivos, últimos gastos). No computador vira duas colunas.
 - **+ (lançar):** valor no teclado, categoria e forma de pagamento. No cartão, dá pra
   escolher **à vista ou 2x…12x**: parcelado vira parcela do cartão (fora dos envelopes).
 - **Extrato do banco:** escolha o arquivo exportado pelo banco (OFX, CSV, PDF) ou cole o

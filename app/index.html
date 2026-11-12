@@ -34,6 +34,7 @@
   --sh:0 10px 30px color-mix(in srgb,#1d2d3d 22%,transparent);
   --safe-b:env(safe-area-inset-bottom,0px);
   --safe-t:env(safe-area-inset-top,0px);
+  --topo-t:var(--safe-t); --topo-top:0px;      /* app instalado: o topo cuida da barra do sistema (na página do Claude, a página já cuida) */
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -67,11 +68,12 @@ button{cursor:pointer}
 
 /* casca */
 #shell{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
-#topo{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--bg);padding:calc(var(--safe-t) + 12px) 16px 10px;
+#topo{position:sticky;top:var(--topo-top);z-index:30;background:var(--bg);
+  padding:calc(var(--topo-t) + 12px) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));
   display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--div)}
 #topo h1{margin:0;font-family:var(--fh);font-weight:600;font-size:26px;line-height:1;flex:1;min-width:0}
 #topo .sub{display:block;font-family:var(--fb);font-weight:400;font-size:12.5px;color:var(--mut);margin-top:3px}
-#view{flex:1;padding:16px 16px calc(110px + var(--safe-b));display:flex;flex-direction:column;gap:18px}
+#view{flex:1;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(110px + var(--safe-b)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px}
 #aviso{background:var(--warn-bg);color:var(--text);padding:10px 16px;font-size:13px}
 
 /* tipografia */
@@ -143,7 +145,8 @@ button.r:active,.r.tap:active{background:color-mix(in srgb,var(--acc) 10%,transp
 
 /* nav */
 #nav{position:fixed;left:0;right:0;bottom:0;z-index:40;max-width:520px;margin:0 auto;background:var(--bg);
-  border-top:1px solid var(--div);display:flex;height:calc(64px + var(--safe-b));padding-bottom:var(--safe-b)}
+  border-top:1px solid var(--div);display:flex;height:calc(64px + var(--safe-b));
+  padding:0 env(safe-area-inset-right,0px) var(--safe-b) env(safe-area-inset-left,0px)}
 #nav button{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   font-size:11.5px;font-weight:600;color:var(--mut);padding:0}
 #nav button.on{color:var(--acc-strong)}
@@ -157,7 +160,7 @@ button.r:active,.r.tap:active{background:color-mix(in srgb,var(--acc) 10%,transp
 #backdrop.on{display:flex}
 #tapclose{flex:1;min-height:24px}
 #sheet{background:var(--bg);max-width:520px;width:100%;margin:0 auto;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;
-  padding:16px 16px calc(18px + var(--safe-b));box-shadow:var(--sh);animation:up .16s ease-out}
+  padding:16px max(16px,env(safe-area-inset-right,0px)) calc(18px + var(--safe-b)) max(16px,env(safe-area-inset-left,0px));box-shadow:var(--sh);animation:up .16s ease-out}
 #backdrop.full #tapclose{display:none}
 #backdrop.full #sheet{max-height:none;height:100dvh;padding-top:calc(var(--safe-t) + 14px)}
 @keyframes up{from{transform:translateY(16px);opacity:.5}to{transform:none;opacity:1}}
@@ -222,7 +225,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .tb td{padding:8px 16px;border-top:1px solid var(--div);text-align:right;font-family:var(--fh);font-size:15.5px;font-variant-numeric:tabular-nums}
 .tb td:first-child{font-family:var(--fb);font-size:14px}
 
-#toast{position:fixed;left:12px;right:12px;bottom:calc(76px + var(--safe-b));z-index:45;max-width:496px;margin:0 auto;
+#toast{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(76px + var(--safe-b));z-index:45;max-width:496px;margin:0 auto;
   background:var(--hero);color:var(--on-hero);padding:12px 14px;display:none;justify-content:space-between;align-items:center;gap:10px;box-shadow:var(--sh)}
 #toast.on{display:flex}
 #toast button{background:none;border:0;color:var(--toast-acao);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:4px}
@@ -291,11 +294,32 @@ details.como p{margin:0 0 8px}
 .tparc{display:flex;align-items:center;gap:4px}
 .tparc .inp{width:56px;text-align:center}
 @media (max-width:899px){.sopc{display:none}}
+/* painel: seções com título; no celular uma coluna só, com o "Agora" e a reserva primeiro */
+.sec{margin:6px 0 -8px;font-family:var(--fh);font-weight:600;font-size:21px;line-height:1.1}
+.col{display:contents}
+.col>.agora,.col>.nota.ob{order:-3}
+.col>.hero{order:-2}
+.col>.nota.dps{order:-1}
+.hstat{margin-top:12px;padding-top:12px;border-top:1px solid color-mix(in srgb,var(--on-hero) 20%,transparent)}
+.hl{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin-top:2px}
+.hl>.big{flex:none}
+.hl>.tiny{flex:1;min-width:0;text-align:right;opacity:.85;line-height:1.4}
+.envs{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--div)}
+.envl{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;font-weight:500}
+.seta{flex:none;color:var(--acc-strong);font-size:20px;line-height:1}
+.r .tx>span.um{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:900px){
-  #shell,#nav{max-width:1040px}
+  #shell{max-width:1040px}
   #view{display:block;columns:2;column-gap:18px}
   #view>*{break-inside:avoid;margin-bottom:18px;display:block}
   #view>.btns,#view>.seg{display:flex}
+  /* painel em duas colunas de verdade: à esquerda o que é ação e o mês; à direita a reserva e o futuro */
+  #view[data-lay="cols"]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;columns:auto;align-items:start}
+  #view[data-lay="cols"]>.col{display:flex;flex-direction:column;gap:18px;margin:0;min-width:0}
+  #view[data-lay="cols"]>.col>*{order:0}
+  /* a barra de abas vira uma doca no centro, em vez de atravessar a tela */
+  #nav{max-width:520px;bottom:16px;height:64px;padding:0;border:1px solid var(--div);box-shadow:var(--sh)}
+  #toast{bottom:96px}
   #sheet{max-width:760px}
   #backdrop.full #sheet{max-width:1040px}
   .tl{flex-wrap:nowrap}
@@ -680,6 +704,7 @@ function renderView(){
   if(!STORE_OK) av.textContent = 'Este navegador não está deixando guardar dados (aba anônima?). O que você lançar some ao fechar.';
   document.getElementById('topo').innerHTML = vTopo();
   const v = document.getElementById('view');
+  if(UI.tab==='painel' && !S.novo) v.dataset.lay = 'cols'; else delete v.dataset.lay;
   v.innerHTML = UI.tab==='painel' ? vPainel() : UI.tab==='mes' ? vMes() : UI.tab==='cartoes' ? vCartoes() : vFuturo();
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===UI.tab));
 }
@@ -879,8 +904,8 @@ function cardCaixa(){
         ${s.d<=addDia(HOJE(),2)?`<button class="btn sm pri" data-act="resgatei" data-v="${s.d}">${s.v>0?'Já resgatei':'Já passei'}</button>`:''}</div>`).join('')}</div>
       <div class="tot"><span class="small mut2">até ${ddmm(r.ate)} · a conta nunca fica abaixo de R$ 200</span><span class="num" style="font-size:18px">${brl(r.total,0)}</span></div>`
       : `<div class="empty">Nada a tirar da reserva até ${ddmm(r.ate)}. O saldo da conta cobre tudo.</div>`}
-    ${r.saques.some(x=>x.v>0)?`<div class="tiny mut" style="padding:0 16px 8px">É o valor que precisa cair na conta. Resgate primeiro a aplicação mais antiga (paga menos IR) e evite a que tem menos de 30 dias (tem IOF).</div>`:''}
-    ${r.incertos.length?`<div class="tiny mut" style="padding:0 16px 12px">Não contei com ${r.incertos.map(x=>esc(x.n)+' ('+brl(x.v,0)+', '+ddmm(x.d)+')').join(' e ')}: é incerto. ${r.economia?`Se cair, tire ${brl(r.economia,0)} a menos (ou devolva para a reserva).`:''}</div>`:''}
+    ${r.incertos.length?`<div class="tiny mut2" style="padding:0 16px 8px">Sem contar ${r.incertos.map(x=>esc(x.n)+' ('+brl(x.v,0)+' em '+ddmm(x.d)+')').join(' e ')}, que é incerto. ${r.economia?`Se cair, tire ${brl(r.economia,0)} a menos.`:''}</div>`:''}
+    ${r.saques.some(x=>x.v>0)?`<div class="tiny mut" style="padding:0 16px 12px">Resgate primeiro a aplicação mais antiga: paga menos imposto.</div>`:''}
   </div>`;
 }
 function shCaixa(){
@@ -917,6 +942,15 @@ function agoraItens(){
   if(sq && sq.d <= addDia(H,2)) it.push({p: sq.urgente || sq.d===H ? -1 : 0, alerta: sq.urgente,
     t:tituloSaque(sq), sub:(sq.d===H ? 'hoje' : 'até ' + diaCurto(sq.d)) + (sq.v>0 && sq.usa.length ? ' · e passe ' + usaTxt(sq) : '') + ' · para ' + resumoCobre(sq.cobre),
     bt:sq.v>0 ? 'Já resgatei' : 'Já passei', attr:`data-act="resgatei" data-v="${sq.d}"`});
+  // começou um mês novo e a reserva é de antes: conferir
+  if(S.reserva.em.slice(0,7) < M && (S.reserva.v || S.itens.length>1)) it.push({p:2, t:'Conferir a reserva de '+mesNome(M),
+    sub:'pelo plano, deve estar perto de '+brl(reservaHoje(),0), bt:'Atualizar', attr:'data-act="reserva"'});
+  // o mês passado ficou bem acima das metas: a previsão usa as metas, então pergunta qual vale
+  const cal = calibragem(M);
+  if(cal) it.push({p:3, t:cap(mesNome(cal.m))+' passou das metas', sub:'a previsão pode estar '+brl(cal.dif,0)+' por mês otimista', bt:'Decidir', attr:'data-act="calib"'});
+  // taxas do rendimento conferidas há mais de 6 meses
+  if(window.Premissas && Premissas.antiga(S.rend, H) && reservaHoje() > 0) it.push({p:9, t:'Os juros mudaram?',
+    sub:'o app usa CDI de '+fmt(S.rend.cdi,2)+'% ao ano para o rendimento', bt:'Conferir', attr:'data-act="ajustes"'});
   const cs = contasDoMes(M);
   cs.filter(c=>!resolvida(c,M) && c.dia).forEach(c=>{
     const d = Math.min(c.dia, diasMes(M)) - hj;
@@ -1048,33 +1082,23 @@ function calibragem(M){
   const itens = ['dia','out'].map(k=>({k, real:g[k], meta:+S.metas[k]||0})).filter(x=>x.meta > 0 && x.real >= x.meta*1.15 && x.real - x.meta >= 100);
   return itens.length ? {m, itens, dif:itens.reduce((s,x)=>s + x.real - x.meta, 0)} : null;
 }
+function shCalib(){
+  const c = calibragem(MES());
+  if(!c) return `<div class="sh-hd"><h2>Metas</h2><button class="x" data-act="fechar">fechar</button></div><div class="nota">Nada a decidir agora. ✓</div>`;
+  return `<div class="sh-hd"><h2>${cap(mesNome(c.m))} passou das metas</h2><button class="x" data-act="fechar">fechar</button></div>
+  <div class="card flush" style="margin-bottom:12px"><div class="rows">${c.itens.map(x=>`<div class="r"><span class="tx"><b>${esc(ENV[x.k].n)}</b><span>meta ${brl(x.meta,0)}</span></span>
+    <span class="v warn">${brl(x.real,0)}</span></div>`).join('')}</div></div>
+  <div class="small mut2" style="margin-bottom:14px;line-height:1.5">A previsão da reserva usa as metas. Se os próximos meses forem como ${mesNome(c.m)}, a reserva cai <b>${brl(c.dif,0)} a mais por mês</b> do que o app mostra.</div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <button class="btn pri blk" data-act="calib-usar" style="min-height:50px">Usar o gasto real na previsão</button>
+    <button class="btn blk" data-act="calib-manter">Manter as metas (vou segurar)</button></div>`;
+}
 function avisosTopo(K){
   const out = [];
-  // começou um mês novo e a reserva é de antes
-  if(S.reserva.em.slice(0,7) < K.M && (S.reserva.v || S.itens.length>1)){
-    out.push(`<div class="nota">
-      <div style="font-weight:600;margin-bottom:2px">Começou ${mesNome(K.M)}. Confere a reserva?</div>
-      <div class="small mut2" style="margin-bottom:10px">Pelo plano, ela deve estar perto de <b>${brl(reservaHoje(),0)}</b>. Leva 10 segundos olhar no banco e atualizar.</div>
-      <div class="btns"><button class="btn sm" data-act="reserva-est">Usar estimativa</button><button class="btn sm pri" data-act="reserva">Atualizar valor</button></div>
-    </div>`);
-  }
-  // o mês passado ficou bem acima das metas: a previsão usa as metas, então pergunta qual vale
-  const cal = calibragem(K.M);
-  if(cal) out.push(`<div class="nota">
-      <div style="font-weight:600;margin-bottom:2px">Em ${mesNome(cal.m)} você gastou mais que a meta</div>
-      <div class="small mut2" style="margin-bottom:10px">${cal.itens.map(x=>`${esc(ENV[x.k].n)}: <b>${brl(x.real,0)}</b> (meta ${brl(x.meta,0)})`).join(' · ')}. A previsão usa as metas. Se os próximos meses forem iguais, a reserva cai <b>${brl(cal.dif,0)} a mais por mês</b> do que o app mostra.</div>
-      <div class="btns"><button class="btn sm" data-act="calib-manter">Manter as metas</button><button class="btn sm pri" data-act="calib-usar">Usar o gasto real</button></div>
-    </div>`);
-  // taxas do rendimento conferidas há mais de 6 meses
-  if(window.Premissas && Premissas.antiga(S.rend, K.H) && reservaHoje() > 0) out.push(`<div class="nota">
-      <div style="font-weight:600;margin-bottom:2px">Os juros mudaram?</div>
-      <div class="small mut2" style="margin-bottom:10px">Para calcular o rendimento da reserva, o app usa CDI de <b>${fmt(S.rend.cdi,2)}% ao ano</b>, conferido em ${ddmm(S.rend.em)}/${S.rend.em.slice(0,4)}. O CDI fica uns 0,10 abaixo da Selic.</div>
-      <div class="btns"><button class="btn sm" data-act="rend-ok">Continua igual</button><button class="btn sm pri" data-act="ajustes">Ajustar</button></div>
-    </div>`);
   // primeiro uso: o que já foi gasto no mês antes do app
   if(S.onboard && S.onboard.mes===K.M){
     const o = S.onboard;
-    out.push(`<div class="nota">
+    out.push(`<div class="nota ob">
       <div style="font-weight:600;margin-bottom:2px">Já gastou algo em ${mesNome(K.M)} antes do app?</div>
       <div class="small mut2" style="margin-bottom:10px">Lance o total de uma vez (ou importe o extrato do mês) para as contas saírem certas.${o.txt?' '+esc(o.txt):''}</div>
       <div class="row2">
@@ -1112,28 +1136,51 @@ function miniReserva(pts, piso){
   ${piso?`<div class="leg"><i></i>piso ${brl(piso,0)}</div>`:''}`;
 }
 
+/* Painel. No celular, de cima para baixo: Agora (o que fazer) · reserva · este mês · próximos meses · mais.
+   No computador são duas colunas: à esquerda o que é ação e o mês; à direita a reserva e o futuro. */
 function vPainel(){
   if(S.novo) return vBoasVindas();
-  const K = hojeCalc(), M = K.M, C = S.cenario, piso = +C.piso||0, out = avisosTopo(K);
-  out.unshift(cardAgora());
-
-  // 1. a reserva agora e daqui a 3 meses
-  const r0 = reservaHoje(), PJ = projecao(4), alvo = PJ[3];
+  const K = hojeCalc(), M = K.M, PJ = projecao(4), piso = +S.cenario.piso||0, sug = piso ? 0 : pisoSugerido();
+  const esq = [cardAgora()].concat(avisosTopo(K), ['<h2 class="sec">Este mês</h2>', cardHoje(K), cardContas(M), cardCaixa(), cardOnde(M)]);
+  const dir = [cardReserva(PJ)];
+  if(!piso) dir.push(`<div class="nota dps">
+      <div style="font-weight:600;margin-bottom:2px">Qual o piso da sua reserva?</div>
+      <div class="small mut2" style="margin-bottom:10px">É o valor que fica guardado pra emergência, aconteça o que acontecer. O que passar disso é seu pra aproveitar.${sug?` Uma referência comum: 6 meses do essencial (contas + vida diária) ≈ <b>${brl(sug,0)}</b>.`:''}</div>
+      <div class="btns">${sug?`<button class="btn sm" data-act="piso" data-v="${sug}">Usar ${k1(sug)}</button>`:''}<button class="btn sm pri" data-act="cen">Definir piso</button></div>
+    </div>`);
+  dir.push('<h2 class="sec">Próximos meses</h2>', cardMeses(PJ), '<h2 class="sec">Mais</h2>', cardMais(M));
+  // lembrete (as suas dicas)
+  if(S.dicas.length){
+    const i = Math.floor((dataD(K.H) - new Date(dataD(K.H).getFullYear(),0,0))/864e5) % S.dicas.length;
+    const dc = S.dicas[i];
+    dir.push(`<button class="dica card" data-act="dica" data-v="${i}">
+      <div class="lbl" style="margin-bottom:3px">lembrete</div>
+      <div style="font-weight:600">${esc(dc.t)}</div>
+      ${UI.aberta==='dica'+i?`<div class="small mut2" style="margin-top:4px">${esc(dc.x)}</div>`:'<div class="tiny mut" style="margin-top:2px">tocar para ler</div>'}
+    </button>`);
+  }
+  return `<div class="col">${esq.join('')}</div><div class="col">${dir.join('')}</div>`;
+}
+// a reserva hoje e nos próximos meses, com o que sobra acima do piso
+function cardReserva(PJ){
+  const piso = +S.cenario.piso||0, r0 = reservaHoje(), alvo = PJ[PJ.length-1];
   const pts = [{n:'hoje', r:r0}].concat(PJ.map(p=>({n:MESES[+p.m.slice(5)-1], r:p.r})));
-  const minP = PJ.reduce((a,p)=>p.r<a.r?p:a, PJ[0]);
-  const folga = piso ? minP.r - piso : null;
-  let veredito;
-  if(!piso) veredito = `Defina um <b>piso</b> — o mínimo que você não quer tocar — pra eu dizer quanto dá pra aproveitar.`;
-  else if(folga >= 0) veredito = `Até ${mesNome(alvo.m)} você fica <b>${brl(folga,0)} acima do seu piso</b>.`;
-  else veredito = `<span class="alerta">Em ${mesNome(minP.m)} a reserva fica ${brl(-folga,0)} abaixo do piso.</span>`;
+  const minP = PJ.reduce((a,p)=>p.r<a.r?p:a, PJ[0]), folga = piso ? minP.r - piso : null;
   // e se o dinheiro marcado como incerto não vier?
-  const PI = projecao(4, false, true), minI = PI.reduce((a,p)=>p.r<a.r?p:a, PI[0]);
+  const PI = projecao(PJ.length, false, true), fimI = PI[PI.length-1], minI = PI.reduce((a,p)=>p.r<a.r?p:a, PI[0]);
   const incNomes = S.itens.filter(it=>it.tipo==='entrada' && it.incerto && PJ.some(p=>ativo(it,p.m) && valor(it,p.m) > 0)).map(it=>it.nome);
-  const temInc = incNomes.length && alvo.r - PI[3].r > 1, folgaI = piso ? minI.r - piso : null;
-  if(temInc) veredito += ` Se não entrar o dinheiro incerto de ${esc(incNomes.join(', '))}, ` + (!piso ? `fica em <b>${brl(PI[3].r,0)}</b>.`
-    : folgaI >= 0 ? `ainda fica ${brl(folgaI,0)} acima do piso.` : `<span class="alerta">fica ${brl(-folgaI,0)} abaixo do piso em ${mesNome(minI.m)}.</span>`);
+  const temInc = incNomes.length && alvo.r - fimI.r > 1, folgaI = piso ? minI.r - piso : null;
   const exR = explicaReserva();
-  out.push(`<div class="card hero" style="padding:18px">
+  const livre = !piso ? '' : `<div class="hstat">
+      <div class="lbl">livre para aproveitar</div>
+      <div class="hl"><div class="big${folga>0?'':' alerta'}" style="font-size:30px">${brl(Math.max(folga,0),0)}</div>
+        <div class="tiny">${folga > 0
+          ? `uns <b>${brl(folga/3,0)} por mês</b> até ${ymRot(alvo.m)}, além das metas, sem passar do piso`
+          : `em ${mesNome(minP.m)} a reserva fica <b>${brl(-folga,0)} abaixo do piso</b>`}</div></div>
+    </div>`;
+  const incerto = !temInc ? '' : `<div class="tiny" style="margin-top:8px;line-height:1.45">Se não entrar o dinheiro incerto de ${esc(incNomes.join(', '))}: `
+    + (!piso ? `fica em <b>${brl(fimI.r,0)}</b>.` : folgaI >= 0 ? `ainda fica ${brl(folgaI,0)} acima do piso.` : `<span class="alerta">${brl(-folgaI,0)} abaixo do piso em ${mesNome(minI.m)}.</span>`) + `</div>`;
+  return `<div class="card hero" style="padding:18px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
       <button data-act="reserva" class="limpo" style="text-align:left"><div class="lbl">reserva hoje</div>
         <div class="big" style="font-size:44px;margin-top:2px">${brl(r0,0)}</div></button>
@@ -1142,158 +1189,105 @@ function vPainel(){
     </div>
     ${exR?`<div class="tiny" style="opacity:.8;margin-top:4px">${exR}</div>`:''}
     ${miniReserva(pts, piso)}
-    <div class="small" style="margin-top:10px;line-height:1.45">${veredito}</div>
-    <div class="tiny mut" style="margin-top:4px">Cenário: ${esc(textoCenario())}. <button class="limpo lnk-h" data-act="cen">mudar</button></div>
-  </div>`);
-
-  // 2. livre para aproveitar (sem passar do piso)
-  if(piso){
-    const depois = projecao(7).slice(4).map(p=>p.ap), mediaDepois = depois.reduce((s,x)=>s+x,0)/depois.length;
-    out.push(`<div class="card">
-      <div class="lbl">livre para aproveitar até ${ymRot(alvo.m)}</div>
-      ${folga > 0 ? `<div class="big ok" style="font-size:40px;margin:4px 0 4px">${brl(folga,0)}</div>
-        <div class="small mut2">Além do que já está no plano (as metas de vida diária e outros gastos, ${brl(+S.metas.dia+(+S.metas.out),0)}/mês, já contam). Dá uns <b>${brl(folga/3,0)} por mês</b> sem passar do piso.</div>
-        ${temInc?`<div class="tiny mut" style="margin-top:6px">Isso conta com dinheiro incerto. Sem ele, ${folgaI > 0 ? 'sobram '+brl(folgaI,0) : 'não sobra nada acima do piso'}.</div>`:''}
-        ${mediaDepois < -1 ? `<div class="tiny mut" style="margin-top:6px">Depois de ${ymRot(alvo.m)} a reserva ainda cai ~${brl(-mediaDepois,0)}/mês nesse cenário${C.inicio?'':' até os plantões começarem'}.</div>`:''}`
-      : `<div class="big warn" style="font-size:32px;margin:4px 0 4px">R$ 0</div>
-        <div class="small mut2">Nesse cenário não sobra nada acima do piso até ${ymRot(alvo.m)}. O que mais muda o quadro é quando entra o primeiro plantão — e as metas mensais (em Ajustes).</div>`}
-    </div>`);
-  } else {
-    const sug = pisoSugerido();
-    out.push(`<div class="nota">
-      <div style="font-weight:600;margin-bottom:2px">Qual o piso da sua reserva?</div>
-      <div class="small mut2" style="margin-bottom:10px">É o valor que fica guardado pra emergência, aconteça o que acontecer. O que passar disso é seu pra aproveitar.${sug?` Uma referência comum: 6 meses do essencial (contas + vida diária) ≈ <b>${brl(sug,0)}</b>.`:''}</div>
-      <div class="btns">${sug?`<button class="btn sm" data-act="piso" data-v="${sug}">Usar ${k1(sug)}</button>`:''}<button class="btn sm pri" data-act="cen">Definir piso</button></div>
-    </div>`);
-  }
-
-  out.push(cardCaixa());
-
-  // 3. quando entra dinheiro de plantão
-  const opcoes = Array.from({length:6},(_,i)=>ymAdd(M,i+1));
-  const semP = projecao(4, true), custo = semP.slice(1).reduce((s,p)=>s+p.ap,0)/3;
-  const volta = C.inicio ? projecao(18).find(p=>p.m>=C.inicio && p.ap>0) : null;
-  const mk = proxMarco();
-  out.push(`<div class="card">
-    <div class="hd"><span class="lbl">quando cai o 1º dinheiro de plantão?</span><button class="lnk" data-act="cen">ajustar</button></div>
-    <div class="chips">${opcoes.map(m=>`<button class="chip${C.inicio===m?' on':''}" data-act="inicio" data-v="${m}">${MESES[+m.slice(5)-1]}</button>`).join('')}
-      <button class="chip${!C.inicio?' on':''}" data-act="inicio" data-v="">não sei</button></div>
-    <div class="small mut2" style="margin-top:10px;line-height:1.5">
-      ${C.inicio ? `${brl(rendaPlantao(),0)}/mês a partir de ${mesNome(C.inicio)} (${C.qtd} plantões × ${brl(C.valor,0)}, líquido).${volta?` A reserva volta a crescer em <b>${ymRot(volta.m)}</b>.`:''}`
-        : 'Sem plantão na conta por enquanto. Escolha um mês pra ver o efeito na reserva.'}
-      ${custo < -1 ? ` Cada mês sem plantão tira uns <b>${brl(-custo,0)}</b> da reserva.`:''}</div>
-    ${mk?`<div class="tiny mut" style="margin-top:8px">${esc(mk.t)}: ${ddmm(mk.d)} · ${diasAte(mk.d)===0?'é hoje':diasAte(mk.d)===1?'amanhã':'faltam '+diasAte(mk.d)+' dias'}</div>`:''}
-  </div>`);
-
-  // 4. mês a mês: este e os próximos 3
-  const ev = mudancas();
-  out.push(`<div class="card flush">
-    <div class="hd" style="padding:14px 16px 0;margin-bottom:4px"><span class="lbl">mês a mês</span><button class="lnk" data-act="ir" data-v="futuro">12 meses ›</button></div>
-    <div class="rows">${PJ.map((p,i)=>{
-      const E = ev.filter(e=>e.m===p.m).slice(0,3);
-      const mks = S.marcos.filter(x=>x.d.slice(0,7)===p.m);
-      return `<button class="r" data-act="ver-mes" data-v="${p.m}" style="flex-direction:column;align-items:stretch;gap:3px">
-        <span style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-          <b style="font-weight:600">${cap(mesNome(p.m))}${i===0?' <span class="tiny mut" style="font-weight:400">agora</span>':''}</b>
-          <span class="num ${p.ap<0?'warn':'ok'}" style="font-size:17px">${pbrl(p.ap,0)}</span></span>
-        <span class="tiny mut">entra ${brl(p.P.entra,0)} · sai ${brl(p.P.sai,0)}${p.rd>=1?' · rende '+brl(p.rd,0):''} · reserva ${sbrl(p.r,0)}</span>
-        ${E.concat(mks.map(x=>({nome:x.t, t:ddmm(x.d), d:0, marco:true}))).map(e=>`<span class="tiny mut2">· ${esc(e.nome)} — ${esc(e.t)}${e.marco?'':' <span class="num">'+pbrl(e.d,0)+'</span>'}</span>`).join('')}
-      </button>`;}).join('')}</div>
-  </div>`);
-
-  // 5. hoje
-  const W = semana(), estourou = K.restAntes <= 0;
-  out.push(`<div class="card" style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
-    <div><div class="lbl">${estourou?'vida diária':'pode gastar hoje'}</div>
-      <div class="big" style="font-size:36px;margin-top:2px">${estourou?'R$ 0':brl(Math.max(K.livre,0))}</div>
-      <div class="tiny mut">${estourou?`passou ${brl(-K.restMes,0)} do teto do mês`:K.livre<0?`passou ${brl(-K.livre)} do ritmo hoje`:`resta ${brl(K.restMes,0)} até ${diasMes(M)}/${M.slice(5)}`}</div></div>
-    <div style="text-align:right"><div class="lbl">semana</div>
-      <div class="num" style="font-size:20px">${brl(W.gasto,0)}</div><div class="tiny mut">de ~${brl(W.orc,0)}</div></div>
-  </div>`);
-
-  // 6. envelopes do mês
-  const maeV = plano(M).mae;
+    ${livre}${incerto}
+    <div class="tiny mut" style="margin-top:8px">Cenário: ${esc(textoCenario())}. <button class="limpo lnk-h" data-act="cen">mudar</button></div>
+  </div>`;
+}
+// hoje e os envelopes do mês, num cartão só
+function cardHoje(K){
+  const M = K.M, W = semana(), estourou = K.restAntes <= 0, maeV = plano(M).mae;
   const envs = [['dia', K.teto, K.g.dia], ['out', +S.metas.out||0, K.g.out]];
   if(maeV>0) envs.push(['mae', maeV, K.g.mae]);
-  out.push(`<div class="card">
-    <div class="hd"><span class="lbl">envelopes de ${mesNome(M)}</span><button class="lnk" data-act="tab" data-v="mes" data-sub="gastos">gastos ›</button></div>
-    <div style="display:flex;flex-direction:column;gap:12px">${envs.map(([k,teto,us])=>{
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
+      <div><div class="lbl">${estourou?'vida diária':'pode gastar hoje'}</div>
+        <div class="big" style="font-size:36px;margin-top:2px">${estourou?'R$ 0':brl(Math.max(K.livre,0))}</div>
+        <div class="tiny mut">${estourou?`passou ${brl(-K.restMes,0)} do teto do mês`:K.livre<0?`passou ${brl(-K.livre)} do ritmo hoje`:`resta ${brl(K.restMes,0)} até ${diasMes(M)}/${M.slice(5)}`}</div></div>
+      <div style="text-align:right"><div class="lbl">semana</div>
+        <div class="num" style="font-size:20px">${brl(W.gasto,0)}</div><div class="tiny mut">de ~${brl(W.orc,0)}</div></div>
+    </div>
+    <div class="envs">${envs.map(([k,teto,us])=>{
       const resta = teto-us, pct = teto>0 ? Math.min(us/teto,1)*100 : (us>0?100:0);
       return `<div>
-        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-          <span style="font-weight:500">${esc(k==='mae'?nomeMae():ENV[k].n)}</span>
-          <span class="num" style="font-size:16px">${resta<0?`<span class="warn">passou ${brl(-resta,0)}</span>`:'resta '+brl(resta,0)}</span></div>
-        <div class="meter${resta<0?' over':''}" style="margin:5px 0 3px"><i style="width:${pct.toFixed(1)}%"></i></div>
-        <div class="tiny mut" style="text-align:right">${brl(us,0)} de ${brl(teto,0)}</div>
+        <div class="envl"><span>${esc(k==='mae'?nomeMae():ENV[k].n)}</span>
+          <span class="tiny mut">${resta<0?`<b class="warn">passou ${brl(-resta,0)}</b>`:`resta <b style="color:var(--text)">${brl(resta,0)}</b>`} de ${brl(teto,0)}</span></div>
+        <div class="meter${resta<0?' over':''}"><i style="width:${pct.toFixed(1)}%"></i></div>
       </div>`;}).join('')}</div>
-  </div>`);
-
-  // 7. para onde foi o dinheiro + extrato
-  const g = gastos(M);
-  const pc = CATS.map(c=>({c, v:g.L.filter(l=>l.c===c.k).reduce((s,l)=>s+(+l.v||0),0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,4);
-  const ult = S.importacoes[S.importacoes.length-1];
-  out.push(`<div class="card">
-    <div class="hd"><span class="lbl">para onde foi o dinheiro em ${mesNome(M)}</span>${pc.length?'<button class="lnk" data-act="tab" data-v="mes" data-sub="gastos">detalhes ›</button>':''}</div>
-    ${pc.length?`<div class="hb" style="margin-bottom:12px">${pc.map(x=>`<span class="t">${esc(x.c.n)}</span>
-      <span class="b"><i style="width:${(x.v/pc[0].v*100).toFixed(1)}%"></i></span><span class="v">${brl(x.v,0)}</span>`).join('')}</div>`:''}
-    <div class="small mut2" style="margin-bottom:10px">${ult?`Último extrato: ${esc(ult.banco||ult.nome)} em ${ddmm(ult.em)} (${ult.n} itens).`:'Importe o extrato da conta e a fatura do cartão: o app separa os gastos sozinho, marca as contas pagas e aprende com as suas correções.'}</div>
-    <button class="btn blk${ult?'':' pri'}" data-act="ext">Importar extrato do banco</button>
-  </div>`);
-
-  // 8. contas a pagar
+    <button class="limpo lnk small" data-act="tab" data-v="mes" data-sub="gastos" style="display:block;margin-top:12px">gastos de ${mesNome(M)} ›</button>
+  </div>`;
+}
+function cardContas(M){
   const cs = contasDoMes(M);
   const abertas = cs.filter(c=>!resolvida(c,M)).sort((a,b)=>(a.dia||99)-(b.dia||99));
-  out.push(`<div class="card flush">
+  return `<div class="card flush">
     <div class="hd" style="padding:14px 16px 0;margin-bottom:4px"><span class="lbl">contas a pagar</span>
       <button class="lnk" data-act="tab" data-v="mes">${cs.length-abertas.length} de ${cs.length} ok ›</button></div>
     ${abertas.length ? `<div class="rows">${abertas.slice(0,3).map(c=>linhaConta(c,M)).join('')}</div>
       <div class="tot"><span class="small mut2">${abertas.length>3?`e mais ${abertas.length-3} · `:''}faltam pagar</span><span class="num" style="font-size:18px">${brl(abertas.reduce((s,c)=>s+c.v,0))}</span></div>`
     : `<div class="empty">${cs.length?'Tudo pago em '+mesNome(M)+'. ✓':'Nenhuma conta cadastrada. Adicione na aba Mês.'}</div>`}
-  </div>`);
-
-  // 9. cartão
-  const fat = cs.find(c=>c.fatura);
-  const parcs = S.itens.filter(it=>it.n && it.tipo!=='entrada' && fimItem(it) >= M);
-  const deve = parcs.reduce((s,it)=>s+faltaParc(it,M),0);
-  const prox = parcs.filter(it=>ativo(it,M)).sort((a,b)=>fimItem(a)<fimItem(b)?-1:1)[0];
-  out.push(`<button class="card" data-act="ir" data-v="cartoes" style="width:100%;text-align:left">
-    <div class="hd"><span class="lbl">cartão</span><span class="lnk">ver ›</span></div>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-      <span>Fatura de ${mesNome(M)}</span><span class="num" style="font-size:19px">${brl(fat?fat.v:0,0)}</span></div>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:4px">
-      <span>Ainda falta em parcelas</span><span class="num" style="font-size:19px">${brl(deve,0)}</span></div>
-    ${prox?`<div class="tiny mut" style="margin-top:6px">Próxima a acabar: ${esc(prox.nome)} (${ymRot(fimItem(prox))}), libera ${brl(valor(prox,M),0)}/mês.</div>`:''}
-  </button>`);
-
-  // 10. objetivos
+  </div>`;
+}
+// para onde foi o dinheiro + importar o extrato
+function cardOnde(M){
+  const g = gastos(M);
+  const pc = CATS.map(c=>({c, v:g.L.filter(l=>l.c===c.k).reduce((s,l)=>s+(+l.v||0),0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,4);
+  const ult = S.importacoes[S.importacoes.length-1];
+  return `<div class="card">
+    <div class="hd"><span class="lbl">para onde foi o dinheiro em ${mesNome(M)}</span>${pc.length?'<button class="lnk" data-act="tab" data-v="mes" data-sub="gastos">detalhes ›</button>':''}</div>
+    ${pc.length?`<div class="hb" style="margin-bottom:12px">${pc.map(x=>`<span class="t">${esc(x.c.n)}</span>
+      <span class="b"><i style="width:${(x.v/pc[0].v*100).toFixed(1)}%"></i></span><span class="v">${brl(x.v,0)}</span>`).join('')}</div>`:''}
+    <div class="small mut2" style="margin-bottom:10px">${ult?`Último extrato: ${esc(ult.banco||ult.nome)} em ${ddmm(ult.em)} (${ult.n} itens).`:'Importe o extrato da conta e a fatura do cartão: o app separa os gastos sozinho, marca as contas pagas e aprende com as suas correções.'}</div>
+    <button class="btn blk${ult?'':' pri'}" data-act="ext">Importar extrato do banco</button>
+  </div>`;
+}
+// quando entra o dinheiro de plantão (o cenário) e o efeito mês a mês
+function cardMeses(PJ){
+  const M = MES(), C = S.cenario, ev = mudancas(), alvo = PJ[PJ.length-1];
+  const opcoes = Array.from({length:6},(_,i)=>ymAdd(M,i+1));
+  const semP = projecao(4, true), custo = semP.slice(1).reduce((s,p)=>s+p.ap,0)/3;
+  const volta = C.inicio ? projecao(18).find(p=>p.m>=C.inicio && p.ap>0) : null;
+  const depois = projecao(7).slice(4).map(p=>p.ap), mediaDepois = depois.reduce((s,x)=>s+x,0)/depois.length;
+  const mk = proxMarco();
+  return `<div class="card flush">
+    <div class="hd" style="padding:14px 16px 0;margin-bottom:8px"><span class="lbl">quando cai o 1º dinheiro de plantão?</span><button class="lnk" data-act="cen">ajustar</button></div>
+    <div class="chips" style="padding:0 16px">${opcoes.map(m=>`<button class="chip${C.inicio===m?' on':''}" data-act="inicio" data-v="${m}">${MESES[+m.slice(5)-1]}</button>`).join('')}
+      <button class="chip${!C.inicio?' on':''}" data-act="inicio" data-v="">não sei</button></div>
+    <div class="small mut2" style="padding:10px 16px 12px;line-height:1.5">
+      ${C.inicio ? `${brl(rendaPlantao(),0)}/mês a partir de ${mesNome(C.inicio)} (${C.qtd} × ${brl(C.valor,0)} líquido).${volta?` A reserva volta a crescer em <b>${ymRot(volta.m)}</b>.`:''}`
+        : 'Sem plantão na conta por enquanto. Escolha um mês pra ver o efeito abaixo.'}
+      ${custo < -1 ? ` Cada mês sem plantão tira uns <b>${brl(-custo,0)}</b> da reserva.`:''}</div>
+    <div class="rows" style="border-top:1px solid var(--div)">${PJ.map((p,i)=>{
+      const E = ev.filter(e=>e.m===p.m).map(e=>`${esc(e.nome)} — ${esc(e.t)} <span class="num">${pbrl(e.d,0)}</span>`)
+        .concat(S.marcos.filter(x=>x.d.slice(0,7)===p.m).map(x=>`${esc(x.t)} — ${ddmm(x.d)}`));
+      return `<button class="r" data-act="ver-mes" data-v="${p.m}" style="flex-direction:column;align-items:stretch;gap:2px">
+        <span style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+          <b style="font-weight:600">${cap(mesNome(p.m))}${i===0?' <span class="tiny mut" style="font-weight:400">agora</span>':''}</b>
+          <span class="num ${p.ap<0?'warn':'ok'}" style="font-size:17px">${pbrl(p.ap,0)}</span></span>
+        <span class="tiny mut">entra ${brl(p.P.entra,0)} · sai ${brl(p.P.sai,0)} · reserva <b style="color:var(--mut2)">${sbrl(p.r,0)}</b></span>
+        ${E.slice(0,2).map(t=>`<span class="tiny mut2">· ${t}</span>`).join('')}${E.length>2?`<span class="tiny mut">· e mais ${E.length-2}</span>`:''}
+      </button>`;}).join('')}</div>
+    <div class="tot" style="font-weight:400"><span class="tiny mut">${mediaDepois < -1 ? `Depois de ${ymRot(alvo.m)}, ainda cai ~${brl(-mediaDepois,0)}/mês.` : mk ? `${esc(mk.t)}: ${ddmm(mk.d)}` : ''}</span>
+      <button class="limpo lnk small" data-act="ir" data-v="futuro" style="white-space:nowrap">12 meses ›</button></div>
+  </div>`;
+}
+// o resto, em linhas que levam para a aba certa
+function cardMais(M){
+  const fat = contasDoMes(M).find(c=>c.fatura);
+  const deve = S.itens.filter(it=>it.n && it.tipo!=='entrada' && fimItem(it) >= M).reduce((s,it)=>s+faltaParc(it,M),0);
+  const rec = S.lanc.slice().sort(ordLanc).slice(0,3);
+  const L = [`<button class="r" data-act="ir" data-v="cartoes"><span class="tx"><b>Cartão</b>
+      <span class="um">fatura ${brl(fat?fat.v:0,0)} · ${brl(deve,0)} em parcelas</span></span><span class="seta">›</span></button>`];
   S.objetivos.forEach(o=>{
     const falta = o.itens.filter(i=>!i.ok).reduce((s,i)=>s+(+i.v||0),0); if(falta<=0) return;
     const semData = o.itens.filter(i=>!i.ok && !i.mes).length;
-    out.push(`<button class="card" data-act="ed-obj" data-id="${o.id}" style="width:100%;text-align:left">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b style="font-weight:600">${esc(o.nome)}</b><span class="num" style="font-size:18px">faltam ${brl(falta,0)}</span></div>
-      <div class="tiny mut" style="margin-top:4px">${semData?`${semData} ${semData>1?'itens':'item'} sem data — diga o mês de pagar pra entrar na previsão.`:o.itens.filter(i=>!i.ok).map(i=>esc(i.n)+' em '+ymRot(i.mes)).join(' · ')}</div>
-    </button>`);
+    L.push(`<button class="r" data-act="ed-obj" data-id="${o.id}"><span class="tx"><b>${esc(o.nome)}</b>
+      <span class="um">${semData?`<span class="warn">${semData} ${semData>1?'itens':'item'} sem mês de pagar: fora da previsão</span>`:o.itens.filter(i=>!i.ok).map(i=>esc(i.n)+' em '+ymRot(i.mes)).join(' · ')}</span></span>
+      <span class="v">${brl(falta,0)}</span></button>`);
   });
-
-  // 11. últimos gastos
-  const rec = S.lanc.slice().sort(ordLanc).slice(0,3);
-  if(rec.length) out.push(`<div class="card flush">
-    <div class="hd" style="padding:14px 16px 0;margin-bottom:4px"><span class="lbl">últimos gastos</span>
-      <button class="lnk" data-act="tab" data-v="mes" data-sub="gastos">ver todos ›</button></div>
-    <div class="rows">${rec.map(l=>linhaLanc(l)).join('')}</div>
-  </div>`);
-
-  // 12. lembrete (as suas dicas)
-  if(S.dicas.length){
-    const i = Math.floor((dataD(K.H) - new Date(dataD(K.H).getFullYear(),0,0))/864e5) % S.dicas.length;
-    const dc = S.dicas[i];
-    out.push(`<button class="dica card" data-act="dica" data-v="${i}">
-      <div class="lbl" style="margin-bottom:3px">lembrete</div>
-      <div style="font-weight:600">${esc(dc.t)}</div>
-      ${UI.aberta==='dica'+i?`<div class="small mut2" style="margin-top:4px">${esc(dc.x)}</div>`:'<div class="tiny mut" style="margin-top:2px">tocar para ler</div>'}
-    </button>`);
-  }
-  return out.join('');
+  if(rec.length) L.push(`<button class="r" data-act="tab" data-v="mes" data-sub="gastos"><span class="tx"><b>Últimos gastos</b>
+      <span class="um">${rec.map(l=>esc(l.t||(CAT[l.c]||CAT.outros).n)+' '+brl(l.v,0)).join(' · ')}</span></span><span class="seta">›</span></button>`);
+  L.push(`<button class="r" data-act="sim"><span class="tx"><b>Posso gastar isso?</b><span class="um">o efeito de uma compra na reserva</span></span><span class="seta">›</span></button>`);
+  return `<div class="card flush"><div class="rows">${L.join('')}</div></div>`;
 }
 
 function vBoasVindas(){
@@ -1685,7 +1679,7 @@ function renderSheet(){
   if(!UI.sheet){ bd.classList.remove('on','full'); sh.innerHTML=''; document.body.style.overflow=''; return; }
   bd.classList.add('on'); bd.classList.toggle('full', ['ajustes','ext','comp','conf','tabela'].includes(UI.sheet));
   document.body.style.overflow='hidden';
-  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf}[UI.sheet];
+  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
   sh.innerHTML = f ? f() : '';
   if(UI.sheet==='sync' && syncInfo()) mostrarQR();
 }
@@ -2840,6 +2834,7 @@ function shAjustes(){
     <label class="fld"><span>Rende quanto do CDI (%)</span><input class="inp n" data-cfg="rend.pct" inputmode="decimal" value="${fmtIn(S.rend.pct)}"></label>
   </div>
   <div class="tiny mut" id="rend-info" style="margin:-4px 0 4px">${esc(rendInfo())}</div>
+  ${window.Premissas && Premissas.antiga(S.rend, HOJE())?`<button class="btn sm blk" data-act="rend-ok" style="margin-top:8px">Conferi: continua igual</button>`:''}
   <div class="lbl" style="margin:18px 0 8px">cartão de crédito</div>
   <div class="row2">
     <label class="fld"><span>Melhor dia de compra</span><input class="inp n" data-cfg="cartao.fecha" inputmode="numeric" value="${S.cartao.fecha||''}" placeholder="—"></label>
@@ -3007,9 +3002,10 @@ document.addEventListener('click', e => {
       if(compara) S.acertos = S.acertos.concat([{id:uid(), d:HOJE(), prev:Math.round(prev), real:Math.round(val)}]).slice(-24);
       S.reserva = {v:val, em:HOJE(), ts:Date.now()}; save(); fechar(); render();
       toast('Reserva atualizada' + (compara && Math.abs(val - prev) >= 1 ? ' · ' + pbrl(val - prev,0) + ' em relação ao previsto' : ''), true); break; }
-    case 'rend-ok': set(s=>{ s.rend.em = HOJE(); }); break;
-    case 'calib-manter': set(s=>{ s.avisos.calib = MES(); }); toast('Metas mantidas'); break;
-    case 'calib-usar': { const c = calibragem(MES()); if(!c) break; snap();
+    case 'rend-ok': set(s=>{ s.rend.em = HOJE(); }); toast('Taxas conferidas ✓'); break;
+    case 'calib': abrir('calib'); break;
+    case 'calib-manter': fechar(); set(s=>{ s.avisos.calib = MES(); }); toast('Metas mantidas'); break;
+    case 'calib-usar': { const c = calibragem(MES()); if(!c) break; snap(); fechar();
       set(s=>{ c.itens.forEach(x=>{ s.metas[x.k] = Math.ceil(x.real/50)*50; }); s.avisos.calib = MES(); });
       toast('Previsão ajustada ao gasto real', true); break; }
 
