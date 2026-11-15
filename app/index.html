@@ -2103,6 +2103,9 @@ function classificarLinha(l){
   if(c.tipo==='investimento'){ l.acao = 'ignorar'; l.motivo = t.valor > 0 ? 'saiu da reserva/investimento' : 'foi para a reserva/investimento'; l.inv = true; return l; }
   if(c.tipo==='entrada'){
     if(acharJa(UI.ext.jaTem, t, c.chave)){ l.acao = 'dup'; l.motivo = 'já veio de outro arquivo'; return l; }
+    // entrada anotada à mão (sem extrato) com o mesmo valor, até 10 dias antes ou depois
+    const dupE = (S.entr||[]).find(x=>!x.ext && Math.abs(x.v - t.valor) < 0.01 && Math.abs(diasEntre(x.d, t.data)) <= 10);
+    if(dupE){ l.acao = 'dup'; l.motivo = 'já anotada à mão em ' + ddmm(dupE.d); return l; }
     l.acao = 'entrada'; return l;
   }
   if(t.valor < 0 && c.confianca!=='regra'){
