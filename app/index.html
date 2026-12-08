@@ -575,7 +575,9 @@ function contasDoMes(m){
   const P = plano(m), pg = S.pagos[m]||{};
   const tL = lancFatura(m).reduce((s,l)=>s+(+l.v||0),0);
   const L = P.contas.map(x=>({id:x.it.id, it:x.it, nome:rotulo(x.it,m), v:x.v, dia:+x.it.dia||null, auto:!!x.it.auto, pago:pg[x.it.id]||null}));
-  if(P.tCart+tL>0) L.push({id:'fatura', nome:'Fatura do cartão', v:P.tCart+tL, dia:+S.cartao.dia||null, auto:false, pago:pg.fatura||null, fatura:true});
+  // fatura conferida: o valor dela; senão, o plano do cartão + o que foi lançado no cartão
+  const conf = S.conferidas[m];
+  if(conf || P.tCart+tL>0) L.push({id:'fatura', nome:'Fatura do cartão', v:conf ? +conf.total : P.tCart+tL, dia:+S.cartao.dia||null, auto:false, pago:pg.fatura||null, fatura:true});
   return L;
 }
 function status(c, m){
