@@ -146,6 +146,81 @@ try {
     assert.equal(d.de_novo, null);
     await fechar();
   });
+
+  // plantões vindos do app de plantões (S.pl): 10% de imposto já descontado em imp
+  const PL = { url: 'https://claude.ai/artifact/abc123', em: '2026-03-10T10:00:00.000Z', ps: [
+    { id: 'a', d: '2026-02-20', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-03-08', est: false, pago: true, pagoEm: '2026-03-09', conf: true },  // já caiu (antes do saldo de hoje)
+    { id: 'b', d: '2026-02-25', loc: 'Hospital B', b: 1500, imp: 150, prev: '2026-03-05', est: false, pago: false, pagoEm: '', conf: true },  // atrasado
+    { id: 'c', d: '2026-03-02', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-04-01', est: false, pago: false, pagoEm: '', conf: true },
+    { id: 'd', d: '2026-03-03', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-04-01', est: false, pago: false, pagoEm: '', conf: true },
+    { id: 'e', d: '2026-03-20', loc: 'Hospital C', b: 2000, imp: 200, prev: '2026-04-19', est: true, pago: false, pagoEm: '', conf: false },  // a confirmar: fora
+  ] };
+
+  await ok('plantões anotados: entram sem o imposto no mês em que pagam; o cenário só completa', async () => {
+    const { page, erros, fechar } = await abrir(estado({ pl: PL, cenario: { inicio: '2026-04', qtd: 2, valor: 1000, piso: null } }));
+    const r = await page.evaluate(() => ({ mar: plano('2026-03'), abr: plano('2026-04'), mai: plano('2026-05'), marSem: plano('2026-03', true).plant,
+      ev: eventosCaixa('2026-04-30').eventos.filter(e => e.plant).map(e => [e.d, Math.round(e.v), !!e.incerto]) }));
+    assert.equal(r.mar.plReg, 900 + 1350);              // o que caiu (a) + o atrasado (b), que conta como hoje
+    assert.equal(r.mar.plant, 2250);                     // março: sem cenário, só os anotados
+    assert.equal(r.marSem, 900);                         // sem plantões previstos: só o que já caiu
+    assert.equal(r.abr.plant, 2000);                     // abril: cenário 2 × 1.000 > anotados 1.800
+    assert.equal(r.abr.plReg, 1800);
+    assert.equal(r.mai.plant, 2000);                     // maio: só o cenário
+    // na conta: o atrasado hoje, os de abril no dia previsto, e o cenário só com o que falta (200, dia 5)
+    assert.deepEqual(r.ev, [['2026-03-10', 1350, true], ['2026-04-01', 900, true], ['2026-04-01', 900, true], ['2026-04-05', 200, true]]);
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
+
+  await ok('plantões: o que já caiu entra no saldo; o atrasado vira "Cobrar" no Agora', async () => {
+    const pl = JSON.parse(JSON.stringify(PL)); pl.ps[0].pagoEm = '2026-03-10';      // caiu hoje, depois do saldo informado
+    const { page, erros, fechar } = await abrir(estado({ pl, conta: { v: 2500, em: '2026-03-09', caixinhas: [] } }));
+    const r = await page.evaluate(() => ({ saldo: eventosCaixa().saldo, ag: agoraItens().filter(x => /^Cobrar/.test(x.t)).map(x => [x.t, x.v]) }));
+    perto(r.saldo, 2500 + 900, 'saldo com o plantão que caiu');
+    assert.deepEqual(r.ag, [['Cobrar Hospital B', 1500]]);
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
+
+  await ok('plantões: o app de plantões manda a lista nova; dados estranhos são ignorados', async () => {
+    const { page, erros, fechar } = await abrir(estado({ pl: PL }));
+    const r = await page.evaluate(() => {
+      const antes = JSON.stringify(S.pl.ps);
+      recebePlantoes({ tipo: 'plantoes', ps: 'x' }); recebePlantoes('<img src=x>'); recebePlantoes(null);
+      const igual = JSON.stringify(S.pl.ps) === antes;
+      recebePlantoes({ data: { tipo: 'plantoes', v: 1, ps: [{ id: 'b', d: '2026-02-25', loc: '<b>B</b>', b: 1500, imp: 2000, prev: '2026-03-05', pago: true, pagoEm: '2026-03-10', conf: true }, { d: 'ontem' }] } });
+      return { igual, ps: S.pl.ps };
+    });
+    assert.ok(r.igual);
+    assert.equal(r.ps.length, 1);
+    assert.equal(r.ps[0].imp, 1500);                     // imposto nunca passa do bruto
+    assert.equal(r.ps[0].loc, '<b>B</b>');               // guardado como texto; a tela escapa
+    await page.evaluate(() => { UI.tab = 'plantoes'; render(); });
+    assert.equal(await page.locator('#view b').filter({ hasText: '<b>B</b>' }).count(), 0);
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
+
+  await ok('plantões no extrato: pago já marcado é repetido; em aberto vira entrada e conta como recebido', async () => {
+    const { page, erros, fechar } = await abrir(estado({ pl: PL }));
+    const r = await page.evaluate(() => ({
+      pago: plPagoIgual(1000, '2026-03-11'),
+      soma: plAbertoIgual(2000, '2026-04-02').map(p => p.id).sort(),
+      um: plAbertoIgual(1500, '2026-03-12').map(p => p.id),
+      nada: plAbertoIgual(1234, '2026-03-12').length,
+    }));
+    assert.equal(r.pago, true);
+    assert.deepEqual(r.soma, ['c', 'd']);
+    assert.deepEqual(r.um, ['b']);
+    assert.equal(r.nada, 0);
+    // achado no extrato: conta como recebido, sem somar duas vezes no saldo
+    const s = await page.evaluate(() => { S.plRec.b = '2026-03-10'; S.entr.push({ id: 'x', d: '2026-03-10', v: 1500, t: 'TED Hospital B', ext: 'e1' });
+      return { saldo: eventosCaixa().saldo, atr: plAtrasados().length }; });
+    perto(s.saldo, 2500, 'saldo: o extrato tem data de hoje, igual à do saldo informado');
+    assert.equal(s.atr, 0);
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
 } finally {
   await browser.close();
   servidor.kill();

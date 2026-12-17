@@ -323,7 +323,15 @@ details.como p{margin:0 0 8px}
   #sheet{max-width:760px}
   #backdrop.full #sheet{max-width:1040px}
   .tl{flex-wrap:nowrap}
+  #view[data-tab="plantoes"]{display:flex;columns:auto}
+  #view[data-tab="plantoes"]>*{margin-bottom:0}
 }
+/* plantões: o app de plantões (outro artifact) roda aqui dentro, abaixo do resumo */
+#plhost{padding:0 max(16px,env(safe-area-inset-right,0px)) calc(96px + var(--safe-b)) max(16px,env(safe-area-inset-left,0px))}
+#plemb{height:calc(100dvh - 140px);min-height:560px}
+#plhost.fora{position:absolute;left:-10000px;top:0;width:420px;padding:0;overflow:hidden}
+#plhost.fora #plemb{height:760px}
+#view[data-tab="plantoes"]{flex:none;padding-bottom:18px}
 .dh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 16px 2px;border-top:1px solid var(--div)}
 .dh:first-child{border-top:0}
 </style>
@@ -333,12 +341,13 @@ details.como p{margin:0 0 8px}
   <div id="aviso" class="hide"></div>
   <header id="topo"></header>
   <main id="view"></main>
+  <section id="plhost" class="hide" aria-label="App de plantões"></section>
 </div>
 <nav id="nav">
   <button data-tab="painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="9"/><rect x="13.5" y="3.5" width="7" height="5"/><rect x="13.5" y="11.5" width="7" height="9"/><rect x="3.5" y="15.5" width="7" height="5"/></svg>Painel</button>
   <button data-tab="mes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Mês</button>
   <button id="fab" aria-label="Lançar gasto">+</button>
-  <button data-tab="cartoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5.5" width="19" height="13"/><path d="M2.5 10h19M6 15h5"/></svg>Cartões</button>
+  <button data-tab="plantoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4.5" y="3.5" width="15" height="17"/><path d="M12 7.5v5M9.5 10h5M10 20.5V17h4v3.5"/></svg>Plantões</button>
   <button data-tab="futuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h18M5 16l5-5 4 3 6-7"/><path d="M15 7h5v5"/></svg>Futuro</button>
 </nav>
 <div id="toast" role="status" aria-live="polite"><span></span><button id="tacao" class="hide"></button><button id="undo">desfazer</button></div>
@@ -436,7 +445,7 @@ function vazio(){
     cenario:{inicio:null, qtd:4, valor:1200, piso:null}, marcos:[],
     regras:{}, entr:[], vistos:{}, importacoes:[],
     nome:'', seg:{pin:null, minutos:5, discreto:false},
-    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{} };
+    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, pl:null, plRec:{} };
 }
 // taxas do rendimento da reserva (premissas.js): CDI ao ano, % do CDI, IR, e quando foram conferidas
 function REND0(){ return Object.assign({}, (window.Premissas && Premissas.PADRAO) || {cdi:13.65, pct:100, ir:17.5, em:'2026-11-12'}); }
@@ -452,6 +461,11 @@ function normaliza(d){
   ['revisoes','desejos','contestar','resgates','vistosDet','acertos'].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
   d.rend = Object.assign(REND0(), (d.rend && typeof d.rend==='object') ? d.rend : {});
   d.seg = Object.assign({pin:null, minutos:5, discreto:false}, d.seg||{});
+  // resumo do app de plantões: endereço dele (só claude.ai) e a lista que ele mandou
+  if(d.pl && typeof d.pl==='object') d.pl = {url: /^https:\/\/claude\.ai\/(code\/)?artifact\/[A-Za-z0-9-]+$/.test(d.pl.url||'') ? d.pl.url : '',
+    em: typeof d.pl.em==='string' ? d.pl.em : null, ps: Array.isArray(d.pl.ps) ? d.pl.ps : []};
+  else d.pl = null;
+  if(!d.plRec || typeof d.plRec!=='object' || Array.isArray(d.plRec)) d.plRec = {};
   if(!d.itens.some(i=>i.tipo==='mae')) d.itens.push({id:'mae', tipo:'mae', nome:'Cartão da mãe', v:0});
   d.itens.forEach(i=>{ if(!i.id) i.id=uid(); if(i.hist) i.hist.sort((a,b)=>a.de<b.de?-1:1); });
   d.lanc.forEach(l=>{ if(!l.id) l.id=uid(); if(!CAT[l.c]) l.c='outros'; });
@@ -513,6 +527,17 @@ const nomeMae= () => (maeIt()||{}).nome || 'Cartão da mãe';
 
 const rendaPlantao = () => Math.max(0, (+S.cenario.qtd||0) * (+S.cenario.valor||0));
 const comPlantao = (m, sem) => !sem && S.cenario.inicio && m >= S.cenario.inicio;
+/* Plantões anotados no app de plantões (resumo em S.pl). Só os confirmados; o valor é o bruto menos o
+   imposto que o app de plantões calcula. Um pagamento achado no extrato (S.plRec) conta como recebido. */
+function plLista(){
+  return ((S.pl && S.pl.ps) || []).filter(p=>p.conf).map(p=>!p.pago && S.plRec[p.id]
+    ? Object.assign({}, p, {pago:true, pagoEm:S.plRec[p.id], rec:true}) : p);
+}
+const plLiq = p => Math.max(0, (+p.b||0) - (+p.imp||0));
+// dia em que o dinheiro entra: o do pagamento, se já caiu; senão o previsto (o que atrasou conta como hoje)
+const plQuando = p => p.pago ? (p.pagoEm || p.prev || p.d) : (p.prev && p.prev > HOJE() ? p.prev : HOJE());
+const plRegMes = (m, soPagos) => plLista().filter(p=>(!soPagos || p.pago) && plQuando(p).slice(0,7)===m).reduce((s,p)=>s + plLiq(p), 0);
+const plAtrasados = () => plLista().filter(p=>!p.pago && p.prev && !p.est && p.prev < HOJE());
 function extrasDoMes(m){
   return S.objetivos.flatMap(o=>o.itens.filter(i=>!i.ok && i.mes===m && (+i.v||0)>0).map(i=>({o, i, v:+i.v})));
 }
@@ -524,11 +549,12 @@ function plano(m, sem){
   const ent = por('entrada'), contas = por('conta'), cart = por('cartao');
   const mae = soma(por('mae'));
   const tEnt = soma(ent), tContas = soma(contas), tCart = soma(cart);
-  const plant = comPlantao(m, sem) ? rendaPlantao() : 0;
+  // plantões: o maior entre o cenário e os anotados (sem = só os que já caíram)
+  const plReg = plRegMes(m, sem), plant = Math.max(comPlantao(m, sem) ? rendaPlantao() : 0, plReg);
   const extras = extrasDoMes(m), tExtra = soma(extras);
   const entra = tEnt + plant, fixos = tContas + tCart, sobra = entra - fixos;
   const metas = (+S.metas.dia||0) + (+S.metas.out||0);
-  return {m, ent, contas, cart, mae, tEnt, plant, entra, tContas, tCart, fixos, sobra, metas, extras, tExtra,
+  return {m, ent, contas, cart, mae, tEnt, plant, plReg, entra, tContas, tCart, fixos, sobra, metas, extras, tExtra,
     sai: fixos + metas + tExtra, aporte: sobra - metas - tExtra};
 }
 const envDe = l => l.f==='mae' ? 'mae' : ((CAT[l.c]||CAT.outros).env);
@@ -686,8 +712,10 @@ function mudancas(){
       ev.push({m:it.de, nome:it.nome, d:sinal*valor(it,it.de), t: it.tipo==='entrada' ? 'começa a entrar' : it.n ? 'começa ('+it.n+'x)' : 'começa'});
   });
   const C = S.cenario;
-  if(C.inicio && C.inicio > M && C.inicio <= lim && rendaPlantao()>0)
-    ev.push({m:C.inicio, nome:'Plantões', d:rendaPlantao(), t:'começam a pagar (previsão)', plant:true});
+  if(C.inicio && C.inicio > M && C.inicio <= lim && rendaPlantao()>0){
+    const anot = plRegMes(C.inicio) > rendaPlantao();
+    ev.push({m:C.inicio, nome:'Plantões', d:plano(C.inicio).plant, t: anot ? 'os anotados no app de plantões' : 'começam a pagar (previsão)', plant:true});
+  }
   S.objetivos.forEach(o=>o.itens.forEach(i=>{
     if(!i.ok && i.mes && i.mes >= M && i.mes <= lim && (+i.v||0)>0) ev.push({m:i.mes, nome:o.nome+': '+i.n, d:-(+i.v), t:'só em '+ymRot(i.mes), u:true});
   }));
@@ -707,7 +735,9 @@ function renderView(){
   document.getElementById('topo').innerHTML = vTopo();
   const v = document.getElementById('view');
   if(UI.tab==='painel' && !S.novo) v.dataset.lay = 'cols'; else delete v.dataset.lay;
-  v.innerHTML = UI.tab==='painel' ? vPainel() : UI.tab==='mes' ? vMes() : UI.tab==='cartoes' ? vCartoes() : vFuturo();
+  v.dataset.tab = UI.tab;
+  v.innerHTML = UI.tab==='painel' ? vPainel() : UI.tab==='mes' ? vMes() : UI.tab==='cartoes' ? vCartoes() : UI.tab==='plantoes' ? vPlantoes() : vFuturo();
+  montaPlantoes(); posPlantoes();
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===UI.tab));
 }
 
@@ -715,9 +745,10 @@ function vTopo(){
   const H = HOJE(), d = dataD(H);
   const sw = `<div class="mswitch"><button data-act="mes" data-v="-1" aria-label="Mês anterior">‹</button>
     <span>${ymRot(UI.mes)}</span><button data-act="mes" data-v="1" aria-label="Próximo mês">›</button></div>`;
-  const tit = {painel: S.nome ? 'Oi, '+esc(S.nome) : 'Painel', mes:'Mês', cartoes:'Cartões', futuro:'Futuro'}[UI.tab];
+  const tit = {painel: S.nome ? 'Oi, '+esc(S.nome) : 'Painel', mes:'Mês', cartoes:'Cartões', futuro:'Futuro', plantoes:'Plantões'}[UI.tab];
   const sub = UI.tab==='painel' ? `${DSEM[d.getDay()]}, ${d.getDate()} de ${mesNome(H)}`
     : UI.tab==='futuro' ? 'reserva e próximos meses'
+    : UI.tab==='plantoes' ? 'quanto falta receber'
     : UI.tab==='cartoes' ? 'fatura que vence em '+mesNome(UI.mes)
     : (UI.mes===MES() ? 'mês atual' : UI.mes < MES() ? 'mês que passou' : ymDiff(UI.mes,MES())===1 ? 'mês que vem' : 'previsão');
   return `<h1>${tit}<span class="sub">${esc(sub)}</span></h1>
@@ -839,13 +870,19 @@ function eventosCaixa(ateP){
       if(m===M && entradaVeioReal(x.it, m)) continue;
       ev.push({d, v:x.v, n:x.it.nome, incerto:!!x.it.incerto});
     }
-    if(P.plant){ const d = dataDia(m, 5); if(d > desde && d <= ate) ev.push({d, v:P.plant, n:'Plantões (previsão)', incerto:true, plant:true}); }
+    // plantões anotados e ainda não pagos: no dia previsto (incertos: o plano de resgates não conta com eles)
+    plLista().filter(p=>!p.pago && plQuando(p).slice(0,7)===m).forEach(p=>{ const d = plQuando(p);
+      if(d <= ate) ev.push({d, v:plLiq(p), n:'Plantão ' + (p.loc||'') + ' (' + ddmm(p.d) + ')', incerto:true, plant:true}); });
+    const resto = P.plant - plRegMes(m);
+    if(resto > 1){ const d = dataDia(m, 5); if(d > desde && d <= ate) ev.push({d, v:resto, n:'Plantões (previsão)', incerto:true, plant:true}); }
     // pagamento único de um objetivo com mês marcado: até o fim daquele mês
     extrasDoMes(m).forEach(x=>{ const d = dataDia(m, 31); if(d <= ate) ev.push({d, v:-x.v, n:x.o.nome + ': ' + x.i.n, id:'obj'}); });
   }
   // o que já aconteceu entre o saldo informado e hoje
   S.lanc.forEach(l=>{ if(l.d > desde && l.d <= H && l.f!=='cartao' && l.f!=='mae') ajuste -= +l.v||0; });
   (S.entr||[]).forEach(e=>{ if(e.d > desde && e.d <= H) ajuste += +e.v||0; });
+  // plantões marcados como recebidos (os achados no extrato já entraram acima, em S.entr)
+  plLista().forEach(p=>{ if(p.pago && !p.rec){ const d = plQuando(p); if(d > desde && d <= H) ajuste += plLiq(p); } });
   // caixinhas fora da reserva. A que é "para" uma conta vai para a conta corrente no dia dela;
   // se a conta já foi paga, a caixinha foi usada nela. As livres o planejador usa antes da reserva.
   const fontes = [];
@@ -960,6 +997,13 @@ function agoraItens(){
       sub: d < 0 ? 'venceu dia '+c.dia : d===0 ? 'vence hoje' : d===1 ? 'vence amanhã' : 'vence em '+d+' dias',
       bt:'Paguei', attr:`data-act="pagar" data-id="${c.id}" data-m="${M}"`});
   });
+  // plantão que já devia ter pago: cobrar (um item por local)
+  const cob = {};
+  plAtrasados().forEach(p=>{ const k = p.loc || 'plantão', x = cob[k] = cob[k] || {n:0, v:0, prev:p.prev};
+    x.n++; x.v += +p.b||0; if(p.prev < x.prev) x.prev = p.prev; });
+  Object.entries(cob).forEach(([loc, x])=>it.push({p:2, alerta:true, t:'Cobrar ' + loc, v:x.v,
+    sub:(x.n > 1 ? x.n + ' plantões, ' : '') + 'era para pagar ' + ddmm(x.prev) + '. Se já caiu, marque “Recebi”',
+    bt:'Ver', attr:'data-act="ir" data-v="plantoes"'}));
   const ant = ymAdd(M,-1);
   contasDoMes(ant).filter(c=>!c.pago && !c.auto && !c.fatura && c.v > 0).forEach(c=>it.push({p:0, alerta:true, t:c.nome+' de '+mesNome(ant), v:c.v,
     sub:'ficou sem pagar', bt:'Paguei', attr:`data-act="pagar" data-id="${c.id}" data-m="${ant}" data-hoje="1"`}));
@@ -1250,11 +1294,13 @@ function cardMeses(PJ){
   const volta = C.inicio ? projecao(18).find(p=>p.m>=C.inicio && p.ap>0) : null;
   const depois = projecao(7).slice(4).map(p=>p.ap), mediaDepois = depois.reduce((s,x)=>s+x,0)/depois.length;
   const mk = proxMarco();
+  const anot = Array.from({length:4},(_,i)=>ymAdd(M,i+1)).map(m=>({m, v:plRegMes(m)})).filter(x=>x.v > 0);
   return `<div class="card flush">
     <div class="hd" style="padding:14px 16px 0;margin-bottom:8px"><span class="lbl">quando cai o 1º dinheiro de plantão?</span><button class="lnk" data-act="cen">ajustar</button></div>
     <div class="chips" style="padding:0 16px">${opcoes.map(m=>`<button class="chip${C.inicio===m?' on':''}" data-act="inicio" data-v="${m}">${MESES[+m.slice(5)-1]}</button>`).join('')}
       <button class="chip${!C.inicio?' on':''}" data-act="inicio" data-v="">não sei</button></div>
     <div class="small mut2" style="padding:10px 16px 12px;line-height:1.5">
+      ${anot.length ? `Já anotados: ${anot.map(x=>`<b>${brl(x.v,0)}</b> em ${mesNome(x.m)}`).join(', ')}. Nos outros meses, o cenário. ` : ''}
       ${C.inicio ? `${brl(rendaPlantao(),0)}/mês a partir de ${mesNome(C.inicio)} (${C.qtd} × ${brl(C.valor,0)} líquido).${volta?` A reserva volta a crescer em <b>${ymRot(volta.m)}</b>.`:''}`
         : 'Sem plantão na conta por enquanto. Escolha um mês pra ver o efeito abaixo.'}
       ${custo < -1 ? ` Cada mês sem plantão tira uns <b>${brl(-custo,0)}</b> da reserva.`:''}</div>
@@ -1388,6 +1434,110 @@ function vGastos(){
   return out.join('');
 }
 
+/* ─────────── PLANTÕES ───────────
+   O app de plantões é outro artifact. Ele roda aqui dentro (#plhost, fora do #view para não recarregar a cada
+   render) e, quando é aberto pelo Financeiro, manda a lista de plantões a cada mudança (recebePlantoes).
+   Se o embed não roda (alguns apps), fica um link para abrir o app e o Financeiro usa a última lista. */
+let PLE = null;
+async function montaPlantoes(){
+  if(PLE || !S.pl || !S.pl.url) return;
+  PLE = {h:null, st:null};
+  const host = document.getElementById('plhost');
+  host.innerHTML = `<div id="plemb" title="Plantões"><a class="btn blk" href="${esc(S.pl.url)}" target="_blank" rel="noopener">Abrir o app de plantões</a></div>`;
+  posPlantoes();
+  const C = window.claude;
+  if(!(C && typeof C.use==='function')) return;
+  let embed = null;
+  try { embed = await C.use('embed'); } catch(e){}
+  if(!embed || typeof embed.render!=='function') return;
+  try {
+    const h = await embed.render(document.getElementById('plemb'),
+      {server:'Artifacts', tool:'render_artifact', input:{slug:S.pl.url, input:{modo:'financeiro'}}});
+    PLE.h = h || null;
+    if(h && typeof h.onMessage==='function') h.onMessage(recebePlantoes);
+    if(h && typeof h.onStatus==='function') h.onStatus(x=>{ PLE.st = x && x.status; });
+  } catch(e){}
+}
+function posPlantoes(){
+  const host = document.getElementById('plhost'); if(!host) return;
+  if(!PLE){ host.classList.add('hide'); return; }
+  const aqui = UI.tab==='plantoes';
+  host.classList.remove('hide');
+  host.classList.toggle('fora', !aqui);           // fora da tela, mas rodando: assim a lista chega mesmo sem abrir a aba
+  if(aqui) host.removeAttribute('inert'); else host.setAttribute('inert', '');
+  host.setAttribute('aria-hidden', aqui ? 'false' : 'true');
+}
+function recebePlantoes(msg){
+  const d = msg && msg.tipo==='plantoes' ? msg : msg && msg.data && msg.data.tipo==='plantoes' ? msg.data : null;
+  if(!d || !Array.isArray(d.ps) || d.ps.length > 3000 || !S.pl) return;
+  const dia = x => typeof x==='string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '';
+  const num = x => { x = +x; return isFinite(x) && x >= 0 && x < 1e6 ? Math.round(x*100)/100 : 0; };
+  const ps = d.ps.filter(p=>p && dia(p.d)).map(p=>({id:String(p.id||'').slice(0,40), d:dia(p.d), loc:String(p.loc||'').slice(0,60),
+    b:num(p.b), imp:Math.min(num(p.imp), num(p.b)), prev:dia(p.prev), est:!!p.est, pago:!!p.pago, pagoEm:dia(p.pagoEm), conf:p.conf!==false}))
+    .sort((a,b)=>a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  UI.plVivo = true;
+  if(JSON.stringify(ps) !== JSON.stringify(S.pl.ps)){
+    S.pl.ps = ps; S.pl.em = new Date().toISOString();
+    // o que o app de plantões já marcou como pago não precisa mais da marca do extrato
+    Object.keys(S.plRec).forEach(id=>{ const p = ps.find(x=>x.id===id); if(!p || p.pago) delete S.plRec[id]; });
+    save();
+  }
+  renderView();
+}
+// pagamento no extrato igual a um plantão já recebido (ou à soma dos do mesmo dia e local)
+function plPagoIgual(v, d){
+  const pg = plLista().filter(p=>p.pago && !p.rec && p.pagoEm && Math.abs(diasEntre(p.pagoEm, d)) <= 10);
+  const soma = {};
+  pg.forEach(p=>{ const k = p.pagoEm + '|' + p.loc; soma[k] = (soma[k]||0) + (+p.b||0); });
+  return pg.some(p=>Math.abs((+p.b||0) - v) < 0.01) || Object.values(soma).some(x=>Math.abs(x - v) < 0.01);
+}
+// pagamento no extrato igual a plantão(ões) ainda em aberto: um só, ou os do mesmo local com a mesma previsão
+function plAbertoIgual(v, d){
+  const ab = plLista().filter(p=>!p.pago && Math.abs(diasEntre(p.prev || p.d, d)) <= 20);
+  const um = ab.filter(p=>Math.abs((+p.b||0) - v) < 0.01).sort((a,b)=>Math.abs(diasEntre(a.prev||a.d, d)) - Math.abs(diasEntre(b.prev||b.d, d)))[0];
+  if(um) return [um];
+  const g = {};
+  ab.forEach(p=>{ const k = (p.prev||p.d) + '|' + p.loc; (g[k] = g[k] || []).push(p); });
+  return Object.values(g).find(L=>L.length > 1 && Math.abs(L.reduce((s,p)=>s + (+p.b||0), 0) - v) < 0.01) || [];
+}
+function linhaPlantoesMes(P){
+  const L = plLista().filter(p=>plQuando(p).slice(0,7)===P.m), ab = L.filter(p=>!p.pago);
+  const sub = L.length ? (L.length - ab.length ? (L.length - ab.length) + ' recebido' + (L.length - ab.length > 1 ? 's' : '') + (ab.length ? ', ' : '') : '')
+      + (ab.length ? ab.length + ' a receber' : '') + (P.plant > P.plReg + 1 ? ' + previsão' : '')
+    : 'previsão do cenário';
+  return `<button class="r" data-act="ir" data-v="plantoes"><span class="tx"><b>Plantões</b><span>${esc(sub)} · sem o imposto</span></span>
+    <span class="v">${brl(P.plant)} ›</span></button>`;
+}
+function vPlantoes(){
+  const pl = S.pl, H = HOJE(), M = MES();
+  if(!pl || !pl.url) return `<div class="nota">Os plantões vêm do app de plantões, quando o Financeiro está aberto no Claude.</div>`;
+  const L = plLista(), ab = L.filter(p=>!p.pago), atr = plAtrasados();
+  const tot = ab.reduce((s,p)=>s + plLiq(p), 0), bru = ab.reduce((s,p)=>s + (+p.b||0), 0);
+  // próximos pagamentos: por dia e local
+  const gr = [];
+  ab.filter(p=>!atr.includes(p)).forEach(p=>{ const d = plQuando(p), g = gr.find(x=>x.d===d && x.loc===p.loc);
+    if(g){ g.n++; g.v += plLiq(p); } else gr.push({d, loc:p.loc, n:1, v:plLiq(p), est:p.est}); });
+  gr.sort((a,b)=>a.d < b.d ? -1 : 1);
+  const cob = {};
+  atr.forEach(p=>{ const x = cob[p.loc] = cob[p.loc] || {n:0, v:0, prev:p.prev}; x.n++; x.v += plLiq(p); if(p.prev < x.prev) x.prev = p.prev; });
+  const linhas = Object.entries(cob).map(([loc,x])=>`<div class="r"><span class="tx"><b class="warn">${esc(loc||'Plantão')}</b><span>${x.n > 1 ? x.n + ' plantões · ' : ''}era para pagar ${ddmm(x.prev)}: cobrar</span></span><span class="v">${brl(x.v,0)}</span></div>`)
+    .concat(gr.slice(0,5).map(g=>`<div class="r"><span class="tx"><b>${esc(g.loc||'Plantão')}</b><span>${g.n > 1 ? g.n + ' plantões · ' : ''}${g.d===H ? 'hoje' : diaCurto(g.d)}${g.est ? ' (estimado)' : ''}</span></span><span class="v">${brl(g.v,0)}</span></div>`));
+  const mais = gr.slice(5);
+  if(mais.length) linhas.push(`<div class="r"><span class="tx"><b class="mut2">mais ${mais.reduce((s,g)=>s+g.n,0)} até ${ddmm(mais[mais.length-1].d)}</b></span><span class="v mut2">${brl(mais.reduce((s,g)=>s+g.v,0),0)}</span></div>`);
+  const rec = L.filter(p=>p.pago && plQuando(p).slice(0,7)===M);
+  const recB = rec.reduce((s,p)=>s + (+p.b||0), 0), recI = rec.reduce((s,p)=>s + (+p.imp||0), 0);
+  const tent = (pl.ps||[]).filter(p=>!p.conf && !p.pago).length;
+  const quando = UI.plVivo ? 'atualizado agora' : pl.em ? 'última atualização ' + ddmm(pl.em.slice(0,10)) : '';
+  return `<div class="card">
+    <div class="lbl">a receber dos plantões</div>
+    <div class="num" style="font-size:34px;line-height:1.15;margin-top:4px">${brl(tot,0)}</div>
+    <div class="small mut2">${ab.length ? ab.length + (ab.length > 1 ? ' plantões' : ' plantão') + ' · já sem o imposto (' + brl(bru,0) + ' brutos)' : 'Nada em aberto.'}${tent ? ' · ' + tent + ' a confirmar, fora da conta' : ''}</div>
+  </div>
+  ${linhas.length ? `<div class="card flush"><div class="hd" style="padding:14px 16px 0;margin-bottom:2px"><span class="lbl">quando cai</span></div><div class="rows">${linhas.join('')}</div></div>` : ''}
+  ${recB ? `<div class="nota">Em ${mesNome(M)} entraram <b>${brl(recB,0)}</b> de plantões. Deixe <b>${brl(recI,0)}</b> separados para o imposto.</div>` : ''}
+  <div class="tiny mut">Anote os plantões e toque “Recebi” no app aqui embaixo: a previsão e o plano de resgates mudam sozinhos.${quando ? ' ' + cap(quando) + '.' : ''}</div>`;
+}
+
 /* ─────────── MÊS ─────────── */
 function vMes(){
   const seg = `<div class="seg" role="tablist">
@@ -1404,7 +1554,7 @@ function vPlano(){
 
   out.push(`<div class="card">
     <div class="lbl" style="margin-bottom:6px">plano de ${mesNome(m)}</div>
-    ${linha('Entradas',P.tEnt)}
+    ${linha(P.plant ? 'Entradas (com plantões)' : 'Entradas',P.entra)}
     ${linha('Contas',P.tContas,'mut2','− ')}
     ${linha('Cartão',P.tCart,'mut2','− ')}
     <div style="border-top:1px solid var(--div);margin:4px 0"></div>
@@ -1435,8 +1585,8 @@ function vPlano(){
   out.push(`<div class="card flush">
     <div class="hd" style="padding:14px 16px 0;margin-bottom:4px"><span class="lbl">entradas</span>
       <button class="lnk" data-act="novo-item" data-v="entrada">+ entrada</button></div>
-    ${P.ent.length?`<div class="rows">${P.ent.map(x=>linhaItem(x,m)).join('')}</div>
-      <div class="tot"><span>Total</span><span class="num" style="font-size:18px">${brl(P.tEnt)}</span></div>`:'<div class="empty">Nenhuma entrada neste mês.</div>'}
+    ${P.ent.length||P.plant?`<div class="rows">${P.ent.map(x=>linhaItem(x,m)).join('')}${P.plant?linhaPlantoesMes(P):''}</div>
+      <div class="tot"><span>Total</span><span class="num" style="font-size:18px">${brl(P.entra)}</span></div>`:'<div class="empty">Nenhuma entrada neste mês.</div>'}
     <div class="rows" style="border-top:1px solid var(--div)">${linhaItem({it:mi, v:ativo(mi,m)?valor(mi,m):0}, m)}</div>
   </div>`);
   return out.join('');
@@ -2108,6 +2258,9 @@ function classificarLinha(l){
     // entrada anotada à mão (sem extrato) com o mesmo valor, até 10 dias antes ou depois
     const dupE = (S.entr||[]).find(x=>!x.ext && Math.abs(x.v - t.valor) < 0.01 && Math.abs(diasEntre(x.d, t.data)) <= 10);
     if(dupE){ l.acao = 'dup'; l.motivo = 'já anotada à mão em ' + ddmm(dupE.d); return l; }
+    if(plPagoIgual(t.valor, t.data)){ l.acao = 'dup'; l.motivo = 'plantão já marcado como recebido'; return l; }
+    const pa = plAbertoIgual(t.valor, t.data);
+    if(pa.length){ l.acao = 'entrada'; l.pl = pa.map(x=>x.id); l.motivo = 'pagamento de plantão: ' + (pa[0].loc||'') + (pa.length > 1 ? ' (' + pa.length + ' plantões)' : ''); return l; }
     l.acao = 'entrada'; return l;
   }
   if(t.valor < 0 && c.confianca!=='regra'){
@@ -2211,7 +2364,8 @@ function aplicarExtrato(){
     else if(l.acao==='conta'){ (S.pagos[m] = S.pagos[m]||{})[l.item] = t.data; guardarVisto(t); n.conta++; }
     else if(l.acao==='fatura'){ (S.pagos[m] = S.pagos[m]||{}).fatura = t.data; guardarVisto(t); n.fatura++; }
     else if(l.acao==='ignorar' || l.acao==='plano') guardarVisto(t);
-    else if(l.acao==='entrada'){ S.entr.push({id:uid(), d:t.data, v:t.valor, t:t.desc, ext:t.id}); n.entrada++; }
+    else if(l.acao==='entrada'){ S.entr.push({id:uid(), d:t.data, v:t.valor, t:t.desc, ext:t.id}); n.entrada++;
+      (l.pl||[]).forEach(id=>{ S.plRec[id] = t.data; }); }
     else if(l.acao==='parcela'){
       const mm = mesDaFatura(t.data);
       S.itens.push({id:uid(), tipo:'cartao', nome:semParcela(t.desc), v:Math.abs(t.valor), n:t.parcela.n, de:ymAdd(mm, -(t.parcela.k-1))});
