@@ -25,6 +25,7 @@
   --acc:#5980a6; --acc-soft:#b5d9fd; --acc-strong:#416180; --acc-deep:#2c455d;
   --hero:#1d2d3d; --on-hero:#f2f2f3; --on-acc:#f7f9fb;
   --warn:#a84f2a; --warn-bg:#f6e6dd; --ok:#2f6f4f; --ok-bg:#e1efe7;
+  --rt-cur:#3a73b0; --rt-prev:#909399;
   --mut:color-mix(in srgb,var(--text) 58%,transparent);
   --mut2:color-mix(in srgb,var(--text) 76%,transparent);
   --div:color-mix(in srgb,var(--text) 14%,transparent);
@@ -42,6 +43,7 @@
     --acc:#7ea6cd; --acc-soft:#3e5f80; --acc-strong:#a9c8e6; --acc-deep:#d3e5f6;
     --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418;
     --warn:#eb9a74; --warn-bg:#3a2419; --ok:#86c9a3; --ok-bg:#183126;
+    --rt-cur:#5f97d1; --rt-prev:#686b70;
     --track:color-mix(in srgb,var(--acc) 20%,transparent);
     --sh:0 10px 30px rgba(0,0,0,.5);
     --toast-acao:var(--acc); color-scheme:dark;
@@ -52,6 +54,7 @@
     --acc:#7ea6cd; --acc-soft:#3e5f80; --acc-strong:#a9c8e6; --acc-deep:#d3e5f6;
     --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418;
     --warn:#eb9a74; --warn-bg:#3a2419; --ok:#86c9a3; --ok-bg:#183126;
+    --rt-cur:#5f97d1; --rt-prev:#686b70;
     --track:color-mix(in srgb,var(--acc) 20%,transparent);
     --sh:0 10px 30px rgba(0,0,0,.5);
     --toast-acao:var(--acc); color-scheme:dark;
@@ -86,6 +89,34 @@ button{cursor:pointer}
 
 /* cartões */
 .card{background:var(--card);border:1px solid var(--div);padding:14px 16px}
+/* resumo do mês */
+.rz3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px;padding:10px 0;border-top:1px solid var(--div);border-bottom:1px solid var(--div)}
+.rz3 .num{font-size:18px;margin-top:1px}
+.rzl{display:grid;grid-template-columns:9px 1fr auto;gap:10px;align-items:baseline;padding:8px 0;font-size:14px}
+.rzl+.rzl{border-top:1px solid var(--div)}
+.rzl .num{font-size:15px}
+.dot{width:9px;height:9px;border-radius:50%;display:block;align-self:center}
+.dot.oco{background:none!important;border:2px solid currentColor;width:9px;height:9px;box-sizing:border-box}
+/* ritmo de gasto */
+.rt-plot{position:relative;height:132px;margin:14px 0 2px;touch-action:pan-y;outline:none}
+.rt-plot:focus-visible{box-shadow:0 0 0 2px var(--acc)}
+.rt-plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rt-plot path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.rt-x{position:relative;height:15px;font-size:11px;color:var(--mut)}
+.rt-x span{position:absolute;top:0;transform:translateX(-50%)}
+.rt-x span:first-child{transform:none} .rt-x span:last-child{transform:translateX(-100%)}
+.rt-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut2);margin-top:8px}
+.lk{display:inline-block;width:16px;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.lk.ref{border-top:1.5px dashed var(--mut)}
+.rt-val{position:absolute;font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none;color:var(--text)}
+.rt-ch{position:absolute;top:0;bottom:0;width:1px;background:var(--mut);pointer-events:none}
+.rt-tip{position:absolute;top:-8px;background:var(--card);border:1px solid var(--div);box-shadow:var(--sh);padding:6px 9px;font-size:12px;line-height:1.5;pointer-events:none;white-space:nowrap;z-index:3}
+.rt-tip b{font-weight:600}
+.rt-tab{margin-top:8px}
+.rt-tab summary{font-size:12px;color:var(--mut2);cursor:pointer}
+.rt-tab table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+.rt-tab th,.rt-tab td{text-align:right;padding:3px 0;border-bottom:1px solid var(--div)}
+.rt-tab th:first-child,.rt-tab td:first-child{text-align:left}
 .card.flush{padding:0}
 .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
 .hd .lnk{background:none;border:0;padding:4px 0;color:var(--acc-strong);font-size:13.5px;font-weight:600}
@@ -738,6 +769,7 @@ function renderView(){
   v.dataset.tab = UI.tab;
   v.innerHTML = UI.tab==='painel' ? vPainel() : UI.tab==='mes' ? vMes() : UI.tab==='cartoes' ? vCartoes() : UI.tab==='plantoes' ? vPlantoes() : vFuturo();
   montaPlantoes(); posPlantoes();
+  if(UI.tab==='painel') ligaRitmo();
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===UI.tab));
 }
 
@@ -1187,7 +1219,7 @@ function miniReserva(pts, piso){
 function vPainel(){
   if(S.novo) return vBoasVindas();
   const K = hojeCalc(), M = K.M, PJ = projecao(4), piso = +S.cenario.piso||0, sug = piso ? 0 : pisoSugerido();
-  const esq = [cardAgora()].concat(avisosTopo(K), ['<h2 class="sec">Este mês</h2>', cardHoje(K), cardContas(M), cardCaixa(), cardOnde(M)]);
+  const esq = [cardAgora()].concat(avisosTopo(K), ['<h2 class="sec">Este mês</h2>', cardResumo(M), cardHoje(K), cardRitmo(M), cardContas(M), cardCaixa(), cardOnde(M)]);
   const dir = [cardReserva(PJ)];
   if(!piso) dir.push(`<div class="nota dps">
       <div style="font-weight:600;margin-bottom:2px">Qual o piso da sua reserva?</div>
@@ -1286,6 +1318,148 @@ function cardOnde(M){
     <button class="btn blk${ult?'':' pri'}" data-act="ext">Importar extrato do banco</button>
   </div>`;
 }
+/* ══════════════════ resumo do mês ══════════════════
+   O dinheiro do mês em quatro partes: o que já entrou, o que ainda entra, o que já saiu da conta e o que
+   ainda sai até o fim do mês. "Ainda entra/sai" vem da mesma simulação do plano de resgates (eventosCaixa),
+   então o saldo projetado bate com ele. Compras no cartão deste mês saem só na fatura do mês que vem. */
+function resumoMes(M){
+  const H = HOJE(), fim = M + '-' + pad2(diasMes(M)), E = eventosCaixa(fim);
+  const saldo = E.saldo + caixinhasVivas().reduce((s,c)=>s + (+c.v||0), 0);
+  const ev = E.eventos.filter(e=>!e.cx);
+  const soma = a => a.reduce((s,e)=>s + Math.abs(e.v), 0);
+  const aRec = ev.filter(e=>e.v > 0), aPag = ev.filter(e=>e.v < 0 && e.n!=='dia a dia');
+  const tRec = soma(aRec), tRecInc = soma(aRec.filter(e=>e.incerto)), tPag = soma(aPag), tDD = soma(ev.filter(e=>e.n==='dia a dia'));
+  const recebido = (S.entr||[]).filter(e=>e.d.slice(0,7)===M).reduce((s,e)=>s + (+e.v||0), 0)
+    + plLista().filter(p=>p.pago && !p.rec && plQuando(p).slice(0,7)===M).reduce((s,p)=>s + plLiq(p), 0);
+  let contasPg = 0;
+  for(const m of [ymAdd(M,-1), M]){
+    const pg = S.pagos[m] || {};
+    contasDoMes(m).forEach(c=>{ const d = pg[c.id]; if(typeof d==='string' && d.slice(0,7)===M) contasPg += c.v; });
+  }
+  const pix = S.lanc.filter(l=>l.d.slice(0,7)===M && l.d <= H && l.f!=='cartao' && l.f!=='mae').reduce((s,l)=>s + (+l.v||0), 0);
+  const cartao = S.lanc.filter(l=>l.f==='cartao' && l.d.slice(0,7)===M).reduce((s,l)=>s + (+l.v||0), 0);
+  const pago = contasPg + pix, entra = recebido + tRec, sai = pago + tPag + tDD;
+  return {fim, saldo, recebido, tRec, tRecInc, nRec:aRec.length, contasPg, pix, pago, tPag, nPag:aPag.length, tDD, cartao,
+    entra, sai, balanco: entra - sai, proj: saldo + tRec - tPag - tDD, projSemInc: saldo + tRec - tRecInc - tPag - tDD};
+}
+function cardResumo(M){
+  const R = resumoMes(M), ab = !!UI.rzAb, fm = ddmm(R.fim), prox = mesNome(ymAdd(M,1));
+  const L = (cor, n, v, sub, oco) => `<div class="rzl"><i class="dot${oco?' oco':''}" style="${oco?'color':'background'}:${cor}"></i>
+    <span>${n}${sub?`<span class="tiny mut"> · ${sub}</span>`:''}</span><b class="num">${v}</b></div>`;
+  const semConta = !S.conta;
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px">
+      <button class="limpo" data-act="caixa" style="text-align:left"><div class="lbl">saldo na conta</div>
+        <div class="big" style="font-size:36px;margin-top:2px">${semConta?'—':sbrl(R.saldo,0)}</div>
+        <div class="tiny mut">${semConta?'toque para informar':'hoje, fora a reserva'+(S.conta.em < HOJE()?' · pelo extrato de '+ddmm(S.conta.em):'')}</div></button>
+      <div style="text-align:right"><div class="lbl">em ${fm}</div>
+        <div class="num${R.proj<0?' warn':''}" style="font-size:22px">${sbrl(R.proj,0)}</div><div class="tiny mut">sem resgatar</div></div>
+    </div>
+    <div class="rz3">
+      <div><div class="lbl">entradas</div><div class="num">${brl(R.entra,0)}</div></div>
+      <div><div class="lbl">saídas</div><div class="num">${brl(R.sai,0)}</div></div>
+      <button class="limpo" data-act="reserva" style="text-align:left"><div class="lbl">reserva</div><div class="num">${brl(reservaHoje(),0)}</div></button>
+    </div>
+    ${L('var(--ok)', 'Recebido', brl(R.recebido,0))}
+    ${L('var(--acc)', 'A receber', brl(R.tRec,0), R.tRecInc > 1 ? (R.tRecInc >= R.tRec - 1 ? 'incerto' : brl(R.tRecInc,0)+' incerto') : '')}
+    ${L('var(--warn)', 'A pagar', brl(R.tPag,0), R.nPag ? R.nPag + (R.nPag>1?' contas':' conta') : '')}
+    ${L('var(--mut)', 'Pago', brl(R.pago,0))}
+    ${ab ? `
+    ${L('var(--warn)', 'Dia a dia até ' + fm, brl(R.tDD,0), 'o que falta das metas', true)}
+    ${L('var(--acc)', 'Gastos no cartão', brl(R.cartao,0), 'saem na fatura de ' + prox, true)}
+    ${L('var(--mut)', 'Balanço do mês', sbrl(R.balanco,0), 'entradas − saídas', true)}
+    <div class="tiny mut2" style="margin-top:6px;line-height:1.45">${R.proj < 0
+      ? `Sem resgatar, faltam ${brl(-R.proj,0)} até ${fm}. O cartão <b>quando tirar da reserva</b> cobre isso.`
+      : `Sobram ${brl(R.proj,0)} na conta em ${fm}, sem mexer na reserva.`}${R.tRecInc > 1 ? ` Sem o dinheiro incerto: ${sbrl(R.projSemInc,0)}.` : ''}</div>` : ''}
+    <button class="limpo lnk small" data-act="rz-exp" style="display:block;margin-top:10px" aria-expanded="${ab}">${ab?'Recolher ‹':'Expandir ›'}</button>
+  </div>`;
+}
+
+/* ══════════════════ ritmo de gasto ══════════════════
+   Gasto acumulado dia a dia (vida diária + outros, sem o cartão da mãe): este mês até hoje, o mês passado
+   inteiro e o ritmo da meta (as metas divididas pelos dias do mês). */
+function serieGasto(m, ate){
+  const dm = diasMes(m), por = Array(dm).fill(0);
+  gastos(m).L.forEach(l=>{ if(envDe(l)==='mae') return; const d = +l.d.slice(8,10); if(d >= 1 && d <= dm) por[d-1] += +l.v||0; });
+  let s = 0; return por.slice(0, ate || dm).map(v=>Math.round((s += v)*100)/100);
+}
+function dadosRitmo(M){
+  const H = HOJE(), ant = ymAdd(M,-1), dm = diasMes(M), dia = M===H.slice(0,7) ? +H.slice(8,10) : dm;
+  const meta = (+S.metas.dia||0) + (+S.metas.out||0);
+  return {M, ant, dm, dmA:diasMes(ant), dia, meta, cur:serieGasto(M, dia), prev:serieGasto(ant), xmax:Math.max(dm, diasMes(ant))};
+}
+const metaAte = (D, d) => D.meta * Math.min(d, D.dm) / D.dm;
+function cardRitmo(M){
+  const D = UI.rt = dadosRitmo(M);
+  const agora = D.cur[D.dia-1] || 0, antes = D.prev[Math.min(D.dia, D.dmA)-1] || 0, fimA = D.prev[D.dmA-1] || 0;
+  if(!agora && !fimA) return '';
+  const W = 300, Hh = 120, top = Math.max(D.meta, agora, fimA) * 1.1 || 1;
+  const X = d => ((d-1) / (D.xmax-1) * W).toFixed(1), Y = v => (Hh - v/top*Hh).toFixed(1);
+  const path = a => a.map((v,i)=>(i?'L':'M') + X(i+1) + ' ' + Y(v)).join('');
+  const dif = agora - antes, mH = metaAte(D, D.dia), nm = mesNome(M), na = mesNome(D.ant);
+  const xHoje = +X(D.dia) / W * 100, yHoje = +Y(agora) / Hh * 100;
+  const tabDias = [...new Set([7, 14, 21, 28, D.dia, D.xmax])].filter(d=>d <= D.xmax).sort((a,b)=>a-b);
+  const cel = (a, d) => d <= a.length ? brl(a[d-1],0) : '—';
+  return `<div class="card">
+    <div class="hd"><span class="lbl">ritmo de gasto</span><button class="lnk" data-act="tab" data-v="mes" data-sub="gastos">gastos ›</button></div>
+    <div style="font-weight:600;margin-top:2px">${brl(agora,0)} até dia ${D.dia}${fimA ? `, ${brl(Math.abs(dif),0)} ${dif <= 0 ? 'a menos' : 'a mais'} que em ${na}` : ''}</div>
+    <div class="tiny mut2">No ritmo da meta seriam ${brl(mH,0)} até hoje${agora > mH ? ` · <b class="warn">${brl(agora-mH,0)} acima</b>` : ''}.</div>
+    <div class="rt-plot" tabindex="0" role="img" aria-label="Gasto acumulado: ${esc(nm)} ${brl(agora,0)} até dia ${D.dia}; ${esc(na)} ${brl(fimA,0)} no mês; meta ${brl(D.meta,0)}. Use as setas para ver dia a dia.">
+      <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 ${Hh}H${W}" stroke="var(--div)" stroke-width="1"/>
+        <path d="M${X(1)} ${Y(metaAte(D,1))}L${X(D.dm)} ${Y(D.meta)}" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/>
+        ${D.prev.length ? `<path d="${path(D.prev)}" stroke="var(--rt-prev)" stroke-width="2"/>` : ''}
+        <path d="${path(D.cur)}" stroke="var(--rt-cur)" stroke-width="2"/>
+      </svg>
+      <i style="position:absolute;left:${xHoje}%;top:${yHoje}%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:var(--rt-cur);box-shadow:0 0 0 2px var(--card)"></i>
+      <span class="rt-val" style="top:${yHoje}%;${xHoje > 70 ? `right:${100-xHoje}%;transform:translate(-8px,-130%)` : `left:${xHoje}%;transform:translate(8px,-130%)`}">${brl(agora,0)}</span>
+      <div class="rt-ch hide"></div><div class="rt-tip hide"></div>
+    </div>
+    <div class="rt-x"><span style="left:0">dia 1</span><span style="left:${(14/(D.xmax-1)*100).toFixed(1)}%">15</span><span style="left:100%">${D.xmax}</span></div>
+    <div class="rt-leg">
+      <span><i class="lk" style="border-color:var(--rt-cur)"></i>${esc(nm)} · ${brl(agora,0)} até hoje</span>
+      ${D.prev.length ? `<span><i class="lk" style="border-color:var(--rt-prev)"></i>${esc(na)} · ${brl(fimA,0)}</span>` : ''}
+      <span><i class="lk ref"></i>meta · ${brl(D.meta,0)}</span>
+    </div>
+    <details class="rt-tab"><summary>ver em números</summary>
+      <table><thead><tr><th>até o dia</th><th>${esc(nm)}</th><th>${esc(na)}</th><th>meta</th></tr></thead>
+      <tbody>${tabDias.map(d=>`<tr><td>${d}</td><td>${cel(D.cur,d)}</td><td>${cel(D.prev,d)}</td><td>${brl(metaAte(D,d),0)}</td></tr>`).join('')}</tbody></table>
+    </details>
+  </div>`;
+}
+// passar o dedo/mouse ou as setas no gráfico: linha vertical e os valores do dia
+function ligaRitmo(){
+  const el = document.querySelector('.rt-plot'), D = UI.rt;
+  if(!el || !D) return;
+  const ch = el.querySelector('.rt-ch'), tip = el.querySelector('.rt-tip');
+  let diaSel = D.dia;
+  const mostra = d => {
+    diaSel = d = Math.max(1, Math.min(D.xmax, d));
+    const x = (d-1) / (D.xmax-1) * 100;
+    ch.style.left = x + '%'; ch.classList.remove('hide');
+    tip.textContent = '';
+    const lin = (t, v) => { const r = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; r.append(b, ' ' + t); tip.append(r); };
+    const h = document.createElement('div'); h.className = 'mut'; h.textContent = 'até o dia ' + d; tip.append(h);
+    if(d <= D.cur.length) lin(mesNome(D.M), brl(D.cur[d-1],0));
+    if(d <= D.prev.length) lin(mesNome(D.ant), brl(D.prev[d-1],0));
+    lin('meta', brl(metaAte(D,d),0));
+    tip.classList.remove('hide');
+    const w = el.clientWidth, tw = tip.offsetWidth, px = x/100*w;
+    tip.style.left = Math.max(0, Math.min(w - tw, px - tw/2)) + 'px';
+  };
+  const some = () => { ch.classList.add('hide'); tip.classList.add('hide'); };
+  const pelo = e => { const r = el.getBoundingClientRect(); mostra(Math.round((e.clientX - r.left) / r.width * (D.xmax-1)) + 1); };
+  el.addEventListener('pointermove', pelo);
+  el.addEventListener('pointerdown', pelo);
+  el.addEventListener('pointerleave', some);
+  el.addEventListener('blur', some);
+  el.addEventListener('focus', ()=>mostra(diaSel));
+  el.addEventListener('keydown', e=>{
+    if(e.key==='ArrowLeft' || e.key==='ArrowRight'){ e.preventDefault(); mostra(diaSel + (e.key==='ArrowRight' ? 1 : -1)); }
+    else if(e.key==='Escape') some();
+  });
+}
+
 // quando entra o dinheiro de plantão (o cenário) e o efeito mês a mês
 function cardMeses(PJ){
   const M = MES(), C = S.cenario, ev = mudancas(), alvo = PJ[PJ.length-1];
@@ -3135,6 +3309,7 @@ document.addEventListener('click', e => {
     case 'voltar': UI.conf = null; renderSheet(); break;
     case 'cancelar': UI.conf = null; renderSheet(); break;
     case 'dica': UI.aberta = UI.aberta==='dica'+v ? null : 'dica'+v; render(); break;
+    case 'rz-exp': UI.rzAb = !UI.rzAb; render(); break;
     case 'sel': UI.sel = +v; render(); break;
 
     case 'zero': set(s=>{ s.novo = false; }); UI.tab = 'mes'; render(); toast('Comece pelas entradas e contas do mês'); break;
