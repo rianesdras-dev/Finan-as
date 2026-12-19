@@ -221,6 +221,24 @@ try {
     assert.deepEqual(erros, []);
     await fechar();
   });
+  await ok('locais de plantão: endereço do sistema seguro, campos limpos, aba sem o app de plantões', async () => {
+    const { page, erros, fechar } = await abrir(estado({ pl: PL, locais: [
+      { id: 'l1', n: ' Hospital A ', url: 'sistema.exemplo.org/login', user: 'u1', pass: 'p1' },
+      { id: 'l2', n: 'Hospital B', url: 'javascript:alert(1)' },
+      { id: 'l3', n: '' },
+    ] }));
+    const r = await page.evaluate(() => {
+      UI.tab = 'plantoes'; UI.plSub = 'locais'; render();
+      return { L: S.locais.map(l => [l.n, l.url]), links: [...document.querySelectorAll('.loc a')].map(a => a.getAttribute('href')),
+        senha: document.querySelector('.loc').innerText.includes('p1'), sugest: [...document.querySelectorAll('.chip[data-act="loc-novo"]')].map(c => c.dataset.v) };
+    });
+    assert.deepEqual(r.L, [['Hospital A', 'https://sistema.exemplo.org/login'], ['Hospital B', '']]);
+    assert.deepEqual(r.links, ['https://sistema.exemplo.org/login']);
+    assert.equal(r.senha, false, 'a senha começa escondida');
+    assert.ok(!r.sugest.includes('Hospital A'), 'local com informações não aparece nas sugestões');
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
 } finally {
   await browser.close();
   servidor.kill();

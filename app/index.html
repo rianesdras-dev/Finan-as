@@ -272,6 +272,11 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .seg{display:flex;border:1px solid var(--div);background:var(--card)}
 .seg button{flex:1;min-height:40px;border:0;background:none;font-weight:600;font-size:14px;color:var(--mut2)}
 .seg button.on{background:var(--acc);color:var(--on-acc)}
+.loc .kv{display:grid;grid-template-columns:76px 1fr auto;gap:4px 10px;align-items:center;padding:9px 0;border-top:1px solid var(--div);font-size:14px}
+.loc .kv>span:first-child{font-size:12.5px;color:var(--mut)}
+.loc .kv .val{min-width:0;overflow-wrap:anywhere}
+.loc .kv .acs{display:flex;gap:6px}
+.loc .notas{white-space:pre-wrap;overflow-wrap:anywhere}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .chips.scroll::-webkit-scrollbar{display:none}
 .chips.scroll .chip{flex:none;min-height:34px;padding:5px 11px}
@@ -479,7 +484,7 @@ function vazio(){
     cenario:{inicio:null, qtd:4, valor:1200, piso:null}, marcos:[],
     regras:{}, entr:[], vistos:{}, importacoes:[],
     nome:'', seg:{pin:null, minutos:5, discreto:false, tema:'claro'},
-    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, pl:null, plRec:{} };
+    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, pl:null, plRec:{}, locais:[] };
 }
 // taxas do rendimento da reserva (premissas.js): CDI ao ano, % do CDI, IR, e quando foram conferidas
 function REND0(){ return Object.assign({}, (window.Premissas && Premissas.PADRAO) || {cdi:13.65, pct:100, ir:17.5, em:'2026-11-12'}); }
@@ -501,6 +506,7 @@ function normaliza(d){
     em: typeof d.pl.em==='string' ? d.pl.em : null, ps: Array.isArray(d.pl.ps) ? d.pl.ps : []};
   else d.pl = null;
   if(!d.plRec || typeof d.plRec!=='object' || Array.isArray(d.plRec)) d.plRec = {};
+  d.locais = (Array.isArray(d.locais) ? d.locais : []).filter(x=>x && typeof x==='object' && x.id).map(normLocal).filter(x=>x.n);
   if(!d.itens.some(i=>i.tipo==='mae')) d.itens.push({id:'mae', tipo:'mae', nome:'Cartão da mãe', v:0});
   d.itens.forEach(i=>{ if(!i.id) i.id=uid(); if(i.hist) i.hist.sort((a,b)=>a.de<b.de?-1:1); });
   d.lanc.forEach(l=>{ if(!l.id) l.id=uid(); if(!CAT[l.c]) l.c='outros'; });
@@ -538,6 +544,14 @@ function save(){
 let S, UI = {tab:'painel', sub:'plano', mes:MES(), sheet:null, add:null, ed:null, sel:null, selF:null, aberta:null, conf:null, sim:500, imp:null};
 let undoSnap = null, toastT = null;
 function snap(){ undoSnap = JSON.stringify(S); }
+// locais de plantão: sistema, login e anotações de cada lugar (ficam só nos dados do app, nunca no código)
+const LOC_MAX = {n:80, url:500, user:120, pass:200, end:300, contato:300, notas:4000};
+function normLocal(x){
+  const o = {id:String(x.id).slice(0,40)};
+  for(const k in LOC_MAX) o[k] = typeof x[k]==='string' ? x[k].trim().slice(0, LOC_MAX[k]) : '';
+  if(o.url && !/^https?:\/\//i.test(o.url)) o.url = /^[\w-]+(\.[\w-]+)+(\/|$)/.test(o.url) ? 'https://' + o.url : '';
+  return o;
+}
 function set(fn){ fn(S); save(); render(); }
 
 /* ══════════════════ cálculo ══════════════════ */
@@ -1654,7 +1668,7 @@ function plCall(){
 function posPlantoes(){
   const host = document.getElementById('plhost'); if(!host) return;
   if(!PLE){ host.classList.add('hide'); return; }
-  const aqui = UI.tab==='plantoes';
+  const aqui = UI.tab==='plantoes' && UI.plSub!=='locais';
   host.classList.remove('hide');
   host.classList.toggle('fora', !aqui);           // fora da tela, mas rodando: assim a lista chega mesmo sem abrir a aba
   if(aqui) host.removeAttribute('inert'); else host.setAttribute('inert', '');
@@ -1702,6 +1716,64 @@ function linhaPlantoesMes(P){
     <span class="v">${brl(P.plant)} ›</span></button>`;
 }
 function vPlantoes(){
+  const seg = `<div class="seg" role="tablist">
+    <button class="${UI.plSub!=='locais'?'on':''}" data-act="plsub" data-v="agenda" role="tab">Agenda e pagamentos</button>
+    <button class="${UI.plSub==='locais'?'on':''}" data-act="plsub" data-v="locais" role="tab">Locais</button></div>`;
+  return seg + (UI.plSub==='locais' ? vLocais() : vPlAgenda());
+}
+const normNome = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function vLocais(){
+  const L = S.locais, H = HOJE(), ps = plLista();
+  const comInfo = new Set(L.map(x=>normNome(x.n)));
+  const semInfo = [...new Set(ps.map(p=>p.loc).filter(Boolean))].filter(n=>!comInfo.has(normNome(n)));
+  const btn = (act, id, k, txt) => `<button class="btn sm" data-act="${act}" data-v="${id}"${k?` data-k="${k}"`:''}>${txt}</button>`;
+  const cartao = x => {
+    const meus = ps.filter(p=>normNome(p.loc)===normNome(x.n));
+    const prox = meus.filter(p=>p.d >= H).sort((a,b)=>a.d < b.d ? -1 : 1)[0];
+    const aRec = meus.filter(p=>!p.pago).reduce((s,p)=>s + plLiq(p), 0);
+    const ver = UI.locVer === x.id;
+    const host = x.url ? x.url.replace(/^https?:\/\//i,'').replace(/\/.*$/,'') : '';
+    const kv = (k, val, acs) => `<div class="kv"><span>${k}</span><span class="val">${val}</span><span class="acs">${acs||''}</span></div>`;
+    return `<div class="card loc">
+      <div class="hd" style="margin-bottom:6px"><b style="font-size:16px">${esc(x.n)}</b><button class="lnk" data-act="loc-ed" data-v="${esc(x.id)}">editar</button></div>
+      ${meus.length ? `<div class="tiny mut2" style="margin-bottom:6px">${prox ? 'próximo plantão ' + diaCurto(prox.d) : meus.length + (meus.length>1?' plantões anotados':' plantão anotado')}${aRec > 0 ? ' · a receber ' + brl(aRec,0) : ''}</div>` : ''}
+      ${x.url ? kv('Sistema', `<a class="lnk" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>`, btn('loc-cp', x.id, 'url', 'Copiar')) : ''}
+      ${x.user ? kv('Usuário', `<span class="num" style="font-size:15px">${esc(x.user)}</span>`, btn('loc-cp', x.id, 'user', 'Copiar')) : ''}
+      ${x.pass ? kv('Senha', ver ? `<span class="num" style="font-size:15px">${esc(x.pass)}</span>` : '<span aria-label="senha escondida">••••••</span>',
+          btn('loc-ver', x.id, '', ver ? 'Esconder' : 'Mostrar') + btn('loc-cp', x.id, 'pass', 'Copiar')) : ''}
+      ${x.end ? kv('Endereço', esc(x.end)) : ''}
+      ${x.contato ? kv('Contato', esc(x.contato)) : ''}
+      ${x.notas ? `<div class="kv" style="grid-template-columns:1fr"><span>Anotações</span><span class="val notas small">${esc(x.notas)}</span></div>` : ''}
+    </div>`;
+  };
+  return `<div class="tiny mut">Sistema, login e o que você precisa lembrar de cada lugar. Fica só nos dados do seu app, junto com as finanças.</div>
+  ${L.map(cartao).join('') || `<div class="nota">Nenhum local ainda.</div>`}
+  ${semInfo.length ? `<div class="card"><div class="lbl" style="margin-bottom:8px">dos seus plantões, sem informações</div>
+    <div class="chips">${semInfo.map(n=>`<button class="chip" data-act="loc-novo" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>` : ''}
+  <button class="btn blk pri" data-act="loc-novo" data-v="">+ Novo local</button>
+  ${L.some(x=>x.pass) && !temPin() ? `<div class="tiny mut2">Tem senha guardada aqui. Se quiser mais proteção, ligue o cadeado em Ajustes: o app pede um PIN para abrir.</div>` : ''}`;
+}
+function shLocal(){
+  const x = UI.loc, novo = !S.locais.some(l=>l.id===x.id);
+  const f = (k, rot, ph, extra) => `<label class="fld"><span>${rot}</span><input class="inp" data-loc="${k}" value="${esc(x[k]||'')}" placeholder="${ph}" autocomplete="off" autocapitalize="off" spellcheck="false"${extra||''}></label>`;
+  return `<div class="sh-hd"><h2>${novo ? 'Novo local' : esc(x.n || 'Local')}</h2><button class="x" data-act="fechar">fechar</button></div>
+  ${f('n', 'Nome', 'ex.: Hospital M\'Boi Mirim', ' autocapitalize="words" spellcheck="true"')}
+  ${f('url', 'Sistema (endereço do site)', 'https://…', ' inputmode="url"')}
+  <div class="row2">${f('user', 'Usuário', 'login')}${f('pass', 'Senha', '')}</div>
+  ${f('end', 'Endereço', 'rua, número, bairro', ' autocapitalize="sentences" spellcheck="true"')}
+  ${f('contato', 'Contato', 'coordenação, escala, telefone', ' autocapitalize="sentences" spellcheck="true"')}
+  <label class="fld"><span>Anotações</span><textarea class="txt" data-loc="notas" placeholder="onde estacionar, sala do médico, como pede exame, quem paga e quando…" style="min-height:110px;font:inherit">${esc(x.notas||'')}</textarea></label>
+  <button class="btn pri blk" data-act="loc-salvar" style="min-height:50px">Salvar</button>
+  ${novo ? '' : `<button class="btn blk" data-act="loc-del" style="margin-top:8px;color:var(--warn)">Apagar este local</button>`}`;
+}
+function lerLocal(){ document.querySelectorAll('[data-loc]').forEach(i=>{ UI.loc[i.dataset.loc] = i.value; }); }
+async function copiar(t){
+  try { await navigator.clipboard.writeText(t); toast('Copiado'); return; } catch(e){}
+  const i = document.createElement('textarea'); i.value = t; i.setAttribute('readonly', ''); i.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+  document.body.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(e){} i.remove();
+  toast(ok ? 'Copiado' : 'Não deu para copiar aqui. Toque em “Mostrar” e copie à mão.');
+}
+function vPlAgenda(){
   const pl = S.pl, H = HOJE(), M = MES();
   if(!pl || !pl.url) return `<div class="nota">Os plantões vêm do app de plantões, quando o Financeiro está aberto no Claude.</div>`;
   const L = plLista(), ab = L.filter(p=>!p.pago), atr = plAtrasados();
@@ -2024,7 +2096,7 @@ function renderSheet(){
   if(!UI.sheet){ bd.classList.remove('on','full'); sh.innerHTML=''; document.body.style.overflow=''; return; }
   bd.classList.add('on'); bd.classList.toggle('full', ['ajustes','ext','comp','conf','tabela'].includes(UI.sheet));
   document.body.style.overflow='hidden';
-  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
+  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, local:shLocal, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
   sh.innerHTML = f ? f() : '';
   if(UI.sheet==='sync' && syncInfo()) mostrarQR();
 }
@@ -3322,6 +3394,17 @@ document.addEventListener('click', e => {
     case 'tab': UI.tab = v; UI.sub = b.dataset.sub || 'plano'; UI.mes = MES(); render(); window.scrollTo({top:0}); break;
     case 'ir': UI.tab = v; if(b.dataset.sub) UI.sub = b.dataset.sub; render(); window.scrollTo({top:0}); break;
     case 'sub': UI.sub = v; render(); break;
+    case 'plsub': UI.plSub = v==='locais' ? 'locais' : 'agenda'; UI.locVer = null; render(); posPlantoes(); window.scrollTo({top:0}); break;
+    case 'loc-novo': UI.loc = {id:uid(), n:v||'', url:'', user:'', pass:'', end:'', contato:'', notas:''}; abrir('local'); break;
+    case 'loc-ed': { const x = S.locais.find(l=>l.id===v); if(!x) break; UI.loc = Object.assign({}, x); abrir('local'); break; }
+    case 'loc-salvar': { lerLocal(); const x = normLocal(UI.loc); if(!x.n){ toast('Coloque o nome do local'); break; }
+      if(UI.loc.url && UI.loc.url.trim() && !x.url){ toast('O endereço do sistema não parece um site'); break; }
+      snap(); const k = S.locais.findIndex(l=>l.id===x.id); if(k >= 0) S.locais[k] = x; else S.locais.push(x);
+      save(); UI.sheet = null; render(); toast('Local salvo', true); break; }
+    case 'loc-del': { const x = S.locais.find(l=>l.id===UI.loc.id); if(!x) break;
+      snap(); S.locais = S.locais.filter(l=>l.id!==x.id); save(); UI.sheet = null; render(); toast(x.n + ' apagado', true); break; }
+    case 'loc-ver': UI.locVer = UI.locVer===v ? null : v; renderView(); break;
+    case 'loc-cp': { const x = S.locais.find(l=>l.id===v); const k = b.dataset.k; if(x && ['url','user','pass'].includes(k) && x[k]) copiar(x[k]); break; }
     case 'selF': UI.selF = +v; render(); break;
     case 'novo-parc': abrirItem(null, UI.mes, 'cartao'); UI.ed.rep = 'parc'; renderSheet(); break;
     case 'mes': UI.mes = ymAdd(UI.mes, +v); render(); break;
