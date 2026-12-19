@@ -19,7 +19,7 @@ html = cabeca + html[inicio:]
 alvo = '--topo-t:var(--safe-t); --topo-top:0px;'
 assert alvo in html
 html = html.replace(alvo, '--topo-t:0px; --topo-top:env(safe-area-inset-top,0px);')
-html = html.replace('</style>', 'body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:35;background:var(--bg)}\n</style>', 1)
+html = html.replace('</style>', 'body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:35;background:var(--band)}\n</style>', 1)
 html = html.replace('</head>\n<body>\n', '\n').replace('</body>\n</html>', '')
 assert '<head>' not in html and '<body>' not in html and '<html' not in html.lower()
 
