@@ -23,7 +23,8 @@
   color-scheme:light; --toast-acao:var(--acc-soft);
   --bg:#f2f2f3; --card:#fbfbfb; --surface:#e7e7e9; --text:#1d1f20;
   --acc:#5980a6; --acc-soft:#b5d9fd; --acc-strong:#416180; --acc-deep:#2c455d;
-  --hero:#1d2d3d; --on-hero:#f2f2f3; --on-acc:#f7f9fb;
+  --hero:#e3ecf5; --on-hero:#1d2d3d; --on-acc:#f7f9fb; --hero-alerta:#a84f2a; --hero-lnk:var(--acc-strong);
+  --snack:#1d2d3d; --on-snack:#f2f2f3;
   --warn:#a84f2a; --warn-bg:#f6e6dd; --ok:#2f6f4f; --ok-bg:#e1efe7;
   --rt-cur:#3a73b0; --rt-prev:#909399;
   --mut:color-mix(in srgb,var(--text) 58%,transparent);
@@ -38,10 +39,11 @@
   --topo-t:var(--safe-t); --topo-top:0px;      /* app instalado: o topo cuida da barra do sistema (na página do Claude, a página já cuida) */
 }
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
+  :root:not([data-theme="light"]):not(.claro){
     --bg:#14171a; --card:#1b1f23; --surface:#252a2f; --text:#e6e7e8;
     --acc:#7ea6cd; --acc-soft:#3e5f80; --acc-strong:#a9c8e6; --acc-deep:#d3e5f6;
-    --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418;
+    --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418; --hero-alerta:#f3a683; --hero-lnk:var(--acc-soft);
+    --snack:#0e1b27; --on-snack:#eef2f6;
     --warn:#eb9a74; --warn-bg:#3a2419; --ok:#86c9a3; --ok-bg:#183126;
     --rt-cur:#5f97d1; --rt-prev:#686b70;
     --track:color-mix(in srgb,var(--acc) 20%,transparent);
@@ -49,10 +51,11 @@
     --toast-acao:var(--acc); color-scheme:dark;
   }
 }
-:root[data-theme="dark"]{
+:root[data-theme="dark"]:not(.claro),:root.escuro{
     --bg:#14171a; --card:#1b1f23; --surface:#252a2f; --text:#e6e7e8;
     --acc:#7ea6cd; --acc-soft:#3e5f80; --acc-strong:#a9c8e6; --acc-deep:#d3e5f6;
-    --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418;
+    --hero:#0e1b27; --on-hero:#eef2f6; --on-acc:#0e1418; --hero-alerta:#f3a683; --hero-lnk:var(--acc-soft);
+    --snack:#0e1b27; --on-snack:#eef2f6;
     --warn:#eb9a74; --warn-bg:#3a2419; --ok:#86c9a3; --ok-bg:#183126;
     --rt-cur:#5f97d1; --rt-prev:#686b70;
     --track:color-mix(in srgb,var(--acc) 20%,transparent);
@@ -120,7 +123,7 @@ button{cursor:pointer}
 .card.flush{padding:0}
 .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
 .hd .lnk{background:none;border:0;padding:4px 0;color:var(--acc-strong);font-size:13.5px;font-weight:600}
-.hero{background:var(--hero);color:var(--on-hero);border:1px solid var(--hero)}
+.hero{background:var(--hero);color:var(--on-hero);border:1px solid color-mix(in srgb,var(--on-hero) 10%,var(--hero))}
 .hero .lbl,.hero .mut{color:color-mix(in srgb,var(--on-hero) 66%,transparent)}
 .nota{border:1px solid var(--div);border-left:3px solid var(--acc);background:var(--card);padding:12px 14px}
 .nota.warn-n{border-left-color:var(--warn)}
@@ -257,7 +260,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .tb td:first-child{font-family:var(--fb);font-size:14px}
 
 #toast{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(76px + var(--safe-b));z-index:45;max-width:496px;margin:0 auto;
-  background:var(--hero);color:var(--on-hero);padding:12px 14px;display:none;justify-content:space-between;align-items:center;gap:10px;box-shadow:var(--sh)}
+  background:var(--snack);color:var(--on-snack);padding:12px 14px;display:none;justify-content:space-between;align-items:center;gap:10px;box-shadow:var(--sh)}
 #toast.on{display:flex}
 #toast button{background:none;border:0;color:var(--toast-acao);font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:4px}
 .dica{display:block;text-align:left;width:100%}
@@ -274,8 +277,8 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .chips.scroll .chip{flex:none;min-height:34px;padding:5px 11px}
 .limpo{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
 .lnk{color:var(--acc-strong);font-weight:600}
-.lnk-h{color:var(--acc-soft);font-weight:600;text-decoration:underline}
-.hero .alerta{color:#f3a683;font-weight:600}
+.lnk-h{color:var(--hero-lnk);font-weight:600;text-decoration:underline}
+.hero .alerta{color:var(--hero-alerta);font-weight:600}
 .mini{display:flex;align-items:flex-end;gap:8px;height:100px;margin-top:14px;position:relative}
 .mini .mc{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
 .mini .mc i{display:block;width:100%;max-width:24px;background:var(--acc);border-radius:4px 4px 0 0;min-height:2px}
@@ -283,11 +286,11 @@ table.tb{width:100%;border-collapse:collapse;font-size:14px}
 .mini .mv{font-family:var(--fh);font-size:13px;line-height:16px;font-variant-numeric:tabular-nums}
 .hero .xl span{color:color-mix(in srgb,var(--on-hero) 66%,transparent)}
 .piso{position:absolute;left:0;right:0;border-top:1.5px solid var(--warn);pointer-events:none}
-.hero .piso{border-top-color:#f3a683}
+.hero .piso{border-top-color:var(--hero-alerta)}
 .leg{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:11.5px;color:var(--mut);margin-top:4px}
 .leg i{display:block;width:14px;border-top:1.5px solid var(--warn)}
 .hero .leg{color:color-mix(in srgb,var(--on-hero) 66%,transparent)}
-.hero .leg i{border-top-color:#f3a683}
+.hero .leg i{border-top-color:var(--hero-alerta)}
 .txt{width:100%;min-height:120px;padding:10px;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--div);border-radius:0;resize:vertical}
 .stick{position:sticky;bottom:calc(-18px - var(--safe-b));background:var(--bg);padding:10px 0 calc(12px + var(--safe-b));margin-top:12px;border-top:1px solid var(--div)}
 .xr.on{background:color-mix(in srgb,var(--acc) 8%,transparent)}
@@ -314,7 +317,7 @@ details.como p{margin:0 0 8px}
 .pontos i.on{background:var(--acc)}
 .treme{animation:treme .3s}
 @keyframes treme{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
-#toast #tacao{color:var(--on-hero);border:1px solid color-mix(in srgb,var(--on-hero) 40%,transparent);padding:6px 10px;text-transform:none;letter-spacing:0;font-size:13.5px}
+#toast #tacao{color:var(--on-snack);border:1px solid color-mix(in srgb,var(--on-snack) 40%,transparent);padding:6px 10px;text-transform:none;letter-spacing:0;font-size:13.5px}
 .discreto .big,.discreto .num,.discreto .v,.discreto .mv,.discreto .dv,.discreto .tb td:not(:first-child){filter:blur(8px)}
 .discreto #sheet .big,.discreto #sheet .v,.discreto #sheet .num{filter:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -475,7 +478,7 @@ function vazio(){
     pagos:{}, lanc:[], objetivos:[], dicas:[], nudge:{}, onboard:null, ultForma:'cartao',
     cenario:{inicio:null, qtd:4, valor:1200, piso:null}, marcos:[],
     regras:{}, entr:[], vistos:{}, importacoes:[],
-    nome:'', seg:{pin:null, minutos:5, discreto:false},
+    nome:'', seg:{pin:null, minutos:5, discreto:false, tema:'claro'},
     revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, pl:null, plRec:{} };
 }
 // taxas do rendimento da reserva (premissas.js): CDI ao ano, % do CDI, IR, e quando foram conferidas
@@ -491,7 +494,8 @@ function normaliza(d){
   ['pagos','nudge','regras','vistos','conferidas','avisos'].forEach(k=>{ if(!d[k] || typeof d[k]!=='object' || Array.isArray(d[k])) d[k] = {}; });
   ['revisoes','desejos','contestar','resgates','vistosDet','acertos'].forEach(k=>{ if(!Array.isArray(d[k])) d[k]=[]; });
   d.rend = Object.assign(REND0(), (d.rend && typeof d.rend==='object') ? d.rend : {});
-  d.seg = Object.assign({pin:null, minutos:5, discreto:false}, d.seg||{});
+  d.seg = Object.assign({pin:null, minutos:5, discreto:false, tema:'claro'}, d.seg||{});
+  if(!['claro','escuro','auto'].includes(d.seg.tema)) d.seg.tema = 'claro';
   // resumo do app de plantões: endereço dele (só claude.ai) e a lista que ele mandou
   if(d.pl && typeof d.pl==='object') d.pl = {url: /^https:\/\/claude\.ai\/(code\/)?artifact\/[A-Za-z0-9-]+$/.test(d.pl.url||'') ? d.pl.url : '',
     em: typeof d.pl.em==='string' ? d.pl.em : null, ps: Array.isArray(d.pl.ps) ? d.pl.ps : []};
@@ -757,8 +761,19 @@ function mudancas(){
 const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const GEAR  = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>';
 
+// aparência: claro (padrão), escuro ou igual ao celular. A classe na raiz da página vale mais que o tema do sistema.
+function aplicaTema(){
+  const t = (S && S.seg && S.seg.tema) || 'claro', r = document.documentElement;
+  r.classList.toggle('claro', t==='claro'); r.classList.toggle('escuro', t==='escuro');
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{
+    const escuro = t==='escuro' || (t==='auto' && /dark/.test(m.media));
+    m.content = escuro ? '#14171a' : '#f2f2f3';
+  });
+}
+const temaEmbed = () => S.seg.tema==='claro' ? 'light' : S.seg.tema==='escuro' ? 'dark' : undefined;
 function render(){ renderView(); renderSheet(); atualizaSemComp(); }
 function renderView(){
+  aplicaTema();
   document.body.classList.toggle('discreto', !!S.seg.discreto);
   const av = document.getElementById('aviso');
   av.classList.toggle('hide', STORE_OK);
@@ -1625,12 +1640,16 @@ async function montaPlantoes(){
   try { embed = await C.use('embed'); } catch(e){}
   if(!embed || typeof embed.render!=='function') return;
   try {
-    const h = await embed.render(document.getElementById('plemb'),
-      {server:'Artifacts', tool:'render_artifact', input:{slug:S.pl.url, input:{modo:'financeiro'}}});
+    const h = await embed.render(document.getElementById('plemb'), plCall());
     PLE.h = h || null;
     if(h && typeof h.onMessage==='function') h.onMessage(recebePlantoes);
     if(h && typeof h.onStatus==='function') h.onStatus(x=>{ PLE.st = x && x.status; });
   } catch(e){}
+}
+function plCall(){
+  const c = {server:'Artifacts', tool:'render_artifact', input:{slug:S.pl.url, input:{modo:'financeiro'}}}, t = temaEmbed();
+  if(t) c.theme = t;
+  return c;
 }
 function posPlantoes(){
   const host = document.getElementById('plhost'); if(!host) return;
@@ -2917,7 +2936,7 @@ async function syncEnviar(base){
 }
 // grava o estado que veio da nuvem sem marcar como “mudou aqui”
 function aplicarRemoto(estado){
-  S = normaliza(estado);
+  S = normaliza(estado); aplicaTema();
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(_){}
   renderView(); if(!UI.sheet || ['sync','ajustes'].includes(UI.sheet)) renderSheet();
 }
@@ -3182,6 +3201,8 @@ function shAjustes(){
     <button class="btn blk" data-act="cadeado">${temPin()?'Cadeado ligado · trocar PIN':'Trancar o app com PIN'}</button>
     <label class="sw"><input type="checkbox" data-act="discreto"${S.seg.discreto?' checked':''}> Modo discreto: esconder os valores (o 👁 no topo liga e desliga)</label>
   </div>
+  <div class="lbl" style="margin:18px 0 8px">aparência</div>
+  <div class="chips">${[['claro','Claro'],['escuro','Escuro'],['auto','Igual ao celular']].map(([k,n])=>`<button class="chip${S.seg.tema===k?' on':''}" data-act="tema" data-v="${k}">${n}</button>`).join('')}</div>
   <label class="fld" style="margin-top:8px"><span>Seu nome (aparece no painel)</span><input class="inp" data-cfg2="nome" value="${esc(S.nome||'')}" autocomplete="off"></label>
   <div class="lbl" style="margin:18px 0 8px">lembretes e comprovantes</div>
   <div style="display:flex;flex-direction:column;gap:8px">
@@ -3395,6 +3416,8 @@ document.addEventListener('click', e => {
     case 'sim': UI.sim = 500; abrir('sim'); break;
 
     // privacidade
+    case 'tema': if(!['claro','escuro','auto'].includes(v)) break; S.seg.tema = v; save(); render();
+      if(PLE && PLE.h && typeof PLE.h.update==='function'){ try { PLE.h.update(plCall()); } catch(e){} } break;
     case 'discreto': S.seg.discreto = !S.seg.discreto; save(); renderView(); if(UI.sheet==='ajustes') renderSheet();
       toast(S.seg.discreto ? 'Valores escondidos' : 'Valores à mostra'); break;
     case 'cadeado': UI.pin = {minutos:S.seg.minutos||5, dica:(S.seg.pin&&S.seg.pin.dica)||''}; abrir('pin'); break;
