@@ -362,15 +362,26 @@ details.como p{margin:0 0 8px}
   #sheet{max-width:760px}
   #backdrop.full #sheet{max-width:1040px}
   .tl{flex-wrap:nowrap}
-  #view[data-tab="plantoes"]{display:flex;columns:auto}
+  #view[data-tab="plantoes"]{display:flex;columns:auto;width:100%;max-width:760px;margin:0 auto}
   #view[data-tab="plantoes"]>*{margin-bottom:0}
 }
-/* plantões: o app de plantões (outro artifact) roda aqui dentro, abaixo do resumo */
-#plhost{padding:0 max(16px,env(safe-area-inset-right,0px)) calc(96px + var(--safe-b)) max(16px,env(safe-area-inset-left,0px))}
-#plemb{height:calc(100dvh - 140px);min-height:560px}
-#plhost.fora{position:absolute;left:-10000px;top:0;width:420px;padding:0;overflow:hidden}
-#plhost.fora #plemb{height:760px}
-#view[data-tab="plantoes"]{flex:none;padding-bottom:18px}
+/* plantões: dia na frente da linha, etiqueta do tipo, ficha do lugar */
+.plr .dt{flex:none;width:34px;text-align:center;line-height:1.1}
+.plr .dt b{display:block;font-family:var(--fh);font-weight:600;font-size:19px}
+.plr .dt span{font-size:11.5px;color:var(--mut)}
+.tg{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:1px 5px;margin-right:6px;border:1px solid var(--div);color:var(--mut2);vertical-align:1px}
+.r .tx>span.acc-t{color:var(--acc-strong)}
+.r>.btn.sm{flex:none}
+a.btn{text-decoration:none;color:inherit}
+.rows.rf .r{padding-left:0;padding-right:0}
+.loc .kv.um1{grid-template-columns:1fr;gap:2px}
+.loc-sec{display:flex;flex-direction:column;gap:6px}
+details.locdesc{margin-top:0;border-top:0;padding-top:0}
+.vg{border:1px solid var(--div);padding:10px 10px 0;margin-bottom:10px}
+.vg .row2{margin-bottom:10px}
+.pf-out{border-top:1px solid var(--div);padding-top:10px}
+.pf-out>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pf-out b{font-size:24px}
 .dh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 16px 2px;border-top:1px solid var(--div)}
 .dh:first-child{border-top:0}
 </style>
@@ -380,7 +391,6 @@ details.como p{margin:0 0 8px}
   <div id="aviso" class="hide"></div>
   <header id="topo"></header>
   <main id="view"></main>
-  <section id="plhost" class="hide" aria-label="App de plantões"></section>
 </div>
 <nav id="nav">
   <button data-tab="painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="9"/><rect x="13.5" y="3.5" width="7" height="5"/><rect x="13.5" y="11.5" width="7" height="9"/><rect x="3.5" y="15.5" width="7" height="5"/></svg>Painel</button>
@@ -402,6 +412,7 @@ details.como p{margin:0 0 8px}
 <script src="agenda.js"></script>
 <script src="premissas.js"></script>
 <script src="caixa.js"></script>
+<script src="plantoes.js"></script>
 <script src="sincronia.js"></script>
 <script src="nuvem-claude.js"></script>
 <script>
@@ -475,6 +486,7 @@ function nnum(v){
   const n = parseFloat(s); return isFinite(n) ? n : 0;
 }
 const fmtIn = v => (+v||0).toFixed(2).replace('.',',');
+const nIn = v => String(+v||0).replace('.',',');
 
 /* ══════════════════ estado ══════════════════ */
 function vazio(){
@@ -484,7 +496,7 @@ function vazio(){
     cenario:{inicio:null, qtd:4, valor:1200, piso:null}, marcos:[],
     regras:{}, entr:[], vistos:{}, importacoes:[],
     nome:'', seg:{pin:null, minutos:5, discreto:false, tema:'claro'},
-    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, pl:null, plRec:{}, locais:[] };
+    revisoes:[], desejos:[], conferidas:{}, contestar:[], zipEm:null, rend:REND0(), acertos:[], avisos:{}, plt:null };
 }
 // taxas do rendimento da reserva (premissas.js): CDI ao ano, % do CDI, IR, e quando foram conferidas
 function REND0(){ return Object.assign({}, (window.Premissas && Premissas.PADRAO) || {cdi:13.65, pct:100, ir:17.5, em:'2026-11-12'}); }
@@ -501,12 +513,9 @@ function normaliza(d){
   d.rend = Object.assign(REND0(), (d.rend && typeof d.rend==='object') ? d.rend : {});
   d.seg = Object.assign({pin:null, minutos:5, discreto:false, tema:'claro'}, d.seg||{});
   if(!['claro','escuro','auto'].includes(d.seg.tema)) d.seg.tema = 'claro';
-  // resumo do app de plantões: endereço dele (só claude.ai) e a lista que ele mandou
-  if(d.pl && typeof d.pl==='object') d.pl = {url: /^https:\/\/claude\.ai\/(code\/)?artifact\/[A-Za-z0-9-]+$/.test(d.pl.url||'') ? d.pl.url : '',
-    em: typeof d.pl.em==='string' ? d.pl.em : null, ps: Array.isArray(d.pl.ps) ? d.pl.ps : []};
-  else d.pl = null;
-  if(!d.plRec || typeof d.plRec!=='object' || Array.isArray(d.plRec)) d.plRec = {};
-  d.locais = (Array.isArray(d.locais) ? d.locais : []).filter(x=>x && typeof x==='object' && x.id).map(normLocal).filter(x=>x.n);
+  // plantões e lugares de plantão (o modelo está em plantoes.js)
+  d.plt = Plantoes.norm(d.plt);
+  migraPlantoes(d);
   if(!d.itens.some(i=>i.tipo==='mae')) d.itens.push({id:'mae', tipo:'mae', nome:'Cartão da mãe', v:0});
   d.itens.forEach(i=>{ if(!i.id) i.id=uid(); if(i.hist) i.hist.sort((a,b)=>a.de<b.de?-1:1); });
   d.lanc.forEach(l=>{ if(!l.id) l.id=uid(); if(!CAT[l.c]) l.c='outros'; });
@@ -544,13 +553,31 @@ function save(){
 let S, UI = {tab:'painel', sub:'plano', mes:MES(), sheet:null, add:null, ed:null, sel:null, selF:null, aberta:null, conf:null, sim:500, imp:null};
 let undoSnap = null, toastT = null;
 function snap(){ undoSnap = JSON.stringify(S); }
-// locais de plantão: sistema, login e anotações de cada lugar (ficam só nos dados do app, nunca no código)
-const LOC_MAX = {n:80, url:500, user:120, pass:200, end:300, contato:300, notas:4000};
-function normLocal(x){
-  const o = {id:String(x.id).slice(0,40)};
-  for(const k in LOC_MAX) o[k] = typeof x[k]==='string' ? x[k].trim().slice(0, LOC_MAX[k]) : '';
-  if(o.url && !/^https?:\/\//i.test(o.url)) o.url = /^[\w-]+(\.[\w-]+)+(\/|$)/.test(o.url) ? 'https://' + o.url : '';
-  return o;
+/* Dados de versões anteriores: os plantões vinham de outro app (d.pl, resumo; d.plRec, os achados no extrato)
+   e o login de cada lugar ficava em d.locais. Passa tudo para d.plt sem duplicar (pode rodar de novo). */
+function migraPlantoes(d){
+  const P = d.plt, dia = x => typeof x==='string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if(d.pl && typeof d.pl==='object' && Array.isArray(d.pl.ps) && !P.ps.length) d.pl.ps.forEach(x=>{
+    if(!x || !dia(x.d) || P.ps.some(q=>q.id===x.id)) return;
+    const p = Plantoes.normPl({id:x.id, data:x.d, local:x.loc, bruto:x.b, contrato:(+x.imp||0) > 0 ? 'PJ' : 'Outro',
+      prev:x.est ? '' : x.prev, pago:!!x.pago, pagoEm:x.pagoEm, conf:x.conf!==false, t:0});
+    if(p) P.ps.push(p);
+  });
+  if(d.plRec && typeof d.plRec==='object') Object.keys(d.plRec).forEach(id=>{
+    const p = P.ps.find(x=>x.id===id);
+    if(p && !p.pago && dia(d.plRec[id])) Object.assign(p, {pago:true, conf:true, pagoEm:d.plRec[id], rec:true});
+  });
+  (Array.isArray(d.locais) ? d.locais : []).forEach(x=>{
+    if(!x || typeof x!=='object' || typeof x.n!=='string' || !x.n.trim()) return;
+    let l = P.locs.find(y=>y.id===String(x.id)) || Plantoes.findLoc(P.locs, x.n);
+    if(!l){ l = Plantoes.normLoc({id:String(x.id), nome:x.n, status:'cadastrado'}); if(!l) return; P.locs.push(l); }
+    ['user','pass','end','contato'].forEach(k=>{ const v = typeof x[k]==='string' ? x[k].trim() : ''; if(v && !l[k]) l[k] = v; });
+    const u = Plantoes.url(x.url); if(u && !l.sis) l.sis = u;
+    const n = typeof x.notas==='string' ? x.notas.trim() : '';
+    if(n && !l.notas.includes(n)) l.notas = (l.notas ? l.notas + '\n' : '') + n;
+  });
+  P.locs = P.locs.map(Plantoes.normLoc).filter(Boolean);
+  delete d.pl; delete d.plRec; delete d.locais;
 }
 function set(fn){ fn(S); save(); render(); }
 
@@ -576,12 +603,9 @@ const nomeMae= () => (maeIt()||{}).nome || 'Cartão da mãe';
 
 const rendaPlantao = () => Math.max(0, (+S.cenario.qtd||0) * (+S.cenario.valor||0));
 const comPlantao = (m, sem) => !sem && S.cenario.inicio && m >= S.cenario.inicio;
-/* Plantões anotados no app de plantões (resumo em S.pl). Só os confirmados; o valor é o bruto menos o
-   imposto que o app de plantões calcula. Um pagamento achado no extrato (S.plRec) conta como recebido. */
-function plLista(){
-  return ((S.pl && S.pl.ps) || []).filter(p=>p.conf).map(p=>!p.pago && S.plRec[p.id]
-    ? Object.assign({}, p, {pago:true, pagoEm:S.plRec[p.id], rec:true}) : p);
-}
+/* Plantões (S.plt, ver plantoes.js), no formato da previsão: só os confirmados; o valor é o bruto menos o
+   imposto. rec = achado no extrato: o dinheiro já entrou em S.entr e não soma de novo no saldo. */
+const plLista = () => Plantoes.resumo(S.plt.ps, S.plt.cfg, HOJE()).filter(p=>p.conf);
 const plLiq = p => Math.max(0, (+p.b||0) - (+p.imp||0));
 // dia em que o dinheiro entra: o do pagamento, se já caiu; senão o previsto (o que atrasou conta como hoje)
 const plQuando = p => p.pago ? (p.pagoEm || p.prev || p.d) : (p.prev && p.prev > HOJE() ? p.prev : HOJE());
@@ -763,7 +787,7 @@ function mudancas(){
   const C = S.cenario;
   if(C.inicio && C.inicio > M && C.inicio <= lim && rendaPlantao()>0){
     const anot = plRegMes(C.inicio) > rendaPlantao();
-    ev.push({m:C.inicio, nome:'Plantões', d:plano(C.inicio).plant, t: anot ? 'os anotados no app de plantões' : 'começam a pagar (previsão)', plant:true});
+    ev.push({m:C.inicio, nome:'Plantões', d:plano(C.inicio).plant, t: anot ? 'os anotados na aba Plantões' : 'começam a pagar (previsão)', plant:true});
   }
   S.objetivos.forEach(o=>o.itens.forEach(i=>{
     if(!i.ok && i.mes && i.mes >= M && i.mes <= lim && (+i.v||0)>0) ev.push({m:i.mes, nome:o.nome+': '+i.n, d:-(+i.v), t:'só em '+ymRot(i.mes), u:true});
@@ -784,7 +808,6 @@ function aplicaTema(){
     m.content = escuro ? '#14171a' : '#f2f2f3';
   });
 }
-const temaEmbed = () => S.seg.tema==='claro' ? 'light' : S.seg.tema==='escuro' ? 'dark' : undefined;
 function render(){ renderView(); renderSheet(); atualizaSemComp(); }
 function renderView(){
   aplicaTema();
@@ -797,7 +820,6 @@ function renderView(){
   if(UI.tab==='painel' && !S.novo) v.dataset.lay = 'cols'; else delete v.dataset.lay;
   v.dataset.tab = UI.tab;
   v.innerHTML = UI.tab==='painel' ? vPainel() : UI.tab==='mes' ? vMes() : UI.tab==='cartoes' ? vCartoes() : UI.tab==='plantoes' ? vPlantoes() : vFuturo();
-  montaPlantoes(); posPlantoes();
   if(UI.tab==='painel') ligaRitmo();
   document.querySelectorAll('#nav button[data-tab]').forEach(b=>b.classList.toggle('on', b.dataset.tab===UI.tab));
 }
@@ -1064,7 +1086,7 @@ function agoraItens(){
     x.n++; x.v += +p.b||0; if(p.prev < x.prev) x.prev = p.prev; });
   Object.entries(cob).forEach(([loc, x])=>it.push({p:2, alerta:true, t:'Cobrar ' + loc, v:x.v,
     sub:(x.n > 1 ? x.n + ' plantões, ' : '') + 'era para pagar ' + ddmm(x.prev) + '. Se já caiu, marque “Recebi”',
-    bt:'Ver', attr:'data-act="ir" data-v="plantoes"'}));
+    bt:'Ver', attr:'data-act="ir" data-v="plantoes" data-plsub="receber"'}));
   const ant = ymAdd(M,-1);
   contasDoMes(ant).filter(c=>!c.pago && !c.auto && !c.fatura && c.v > 0).forEach(c=>it.push({p:0, alerta:true, t:c.nome+' de '+mesNome(ant), v:c.v,
     sub:'ficou sem pagar', bt:'Paguei', attr:`data-act="pagar" data-id="${c.id}" data-m="${ant}" data-hoje="1"`}));
@@ -1638,59 +1660,21 @@ function vGastos(){
 }
 
 /* ─────────── PLANTÕES ───────────
-   O app de plantões é outro artifact. Ele roda aqui dentro (#plhost, fora do #view para não recarregar a cada
-   render) e, quando é aberto pelo Financeiro, manda a lista de plantões a cada mudança (recebePlantoes).
-   Se o embed não roda (alguns apps), fica um link para abrir o app e o Financeiro usa a última lista. */
-let PLE = null;
-async function montaPlantoes(){
-  if(PLE || !S.pl || !S.pl.url) return;
-  PLE = {h:null, st:null};
-  const host = document.getElementById('plhost');
-  host.innerHTML = `<div id="plemb" title="Plantões"><a class="btn blk" href="${esc(S.pl.url)}" target="_blank" rel="noopener">Abrir o app de plantões</a></div>`;
-  posPlantoes();
-  const C = window.claude;
-  if(!(C && typeof C.use==='function')) return;
-  let embed = null;
-  try { embed = await C.use('embed'); } catch(e){}
-  if(!embed || typeof embed.render!=='function') return;
-  try {
-    const h = await embed.render(document.getElementById('plemb'), plCall());
-    PLE.h = h || null;
-    if(h && typeof h.onMessage==='function') h.onMessage(recebePlantoes);
-    if(h && typeof h.onStatus==='function') h.onStatus(x=>{ PLE.st = x && x.status; });
-  } catch(e){}
-}
-function plCall(){
-  const c = {server:'Artifacts', tool:'render_artifact', input:{slug:S.pl.url, input:{modo:'financeiro'}}}, t = temaEmbed();
-  if(t) c.theme = t;
-  return c;
-}
-function posPlantoes(){
-  const host = document.getElementById('plhost'); if(!host) return;
-  if(!PLE){ host.classList.add('hide'); return; }
-  const aqui = UI.tab==='plantoes' && UI.plSub!=='locais';
-  host.classList.remove('hide');
-  host.classList.toggle('fora', !aqui);           // fora da tela, mas rodando: assim a lista chega mesmo sem abrir a aba
-  if(aqui) host.removeAttribute('inert'); else host.setAttribute('inert', '');
-  host.setAttribute('aria-hidden', aqui ? 'false' : 'true');
-}
-function recebePlantoes(msg){
-  const d = msg && msg.tipo==='plantoes' ? msg : msg && msg.data && msg.data.tipo==='plantoes' ? msg.data : null;
-  if(!d || !Array.isArray(d.ps) || d.ps.length > 3000 || !S.pl) return;
-  const dia = x => typeof x==='string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '';
-  const num = x => { x = +x; return isFinite(x) && x >= 0 && x < 1e6 ? Math.round(x*100)/100 : 0; };
-  const ps = d.ps.filter(p=>p && dia(p.d)).map(p=>({id:String(p.id||'').slice(0,40), d:dia(p.d), loc:String(p.loc||'').slice(0,60),
-    b:num(p.b), imp:Math.min(num(p.imp), num(p.b)), prev:dia(p.prev), est:!!p.est, pago:!!p.pago, pagoEm:dia(p.pagoEm), conf:p.conf!==false}))
-    .sort((a,b)=>a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
-  UI.plVivo = true;
-  if(JSON.stringify(ps) !== JSON.stringify(S.pl.ps)){
-    S.pl.ps = ps; S.pl.em = new Date().toISOString();
-    // o que o app de plantões já marcou como pago não precisa mais da marca do extrato
-    Object.keys(S.plRec).forEach(id=>{ const p = ps.find(x=>x.id===id); if(!p || p.pago) delete S.plRec[id]; });
-    save();
-  }
-  renderView();
-}
+   Os plantões e os lugares ficam em S.plt (o modelo está em plantoes.js). A previsão e o plano de
+   resgates usam plLista(): os confirmados, com o valor já sem o imposto. */
+const plCfg = () => S.plt.cfg;
+const plSig = local => Plantoes.sig(local, plCfg());
+const plC = p => Plantoes.calc(p, plCfg());
+const plRecebe = p => Math.max(0, p.bruto - plC(p).imposto);          // o que cai na conta (sem o imposto)
+const plSt = p => Plantoes.status(p, HOJE());
+const plPrev = p => p.prev || Plantoes.prevPadrao(S.plt.ps, p.local, p.data, plCfg());
+const porData = (a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : a.t - b.t;
+const plTag = t => t && t!=='outro' ? `<span class="tg">${Plantoes.TIPOS[t][0]}</span>` : '';
+const plDia = d => DSEM[dataD(d).getDay()] + ' ' + ddmm(d);
+const hTxt = h => fmt(h, h % 1 ? 1 : 0) + ' h';
+const valTxt = l => !l.vmin && !l.vmax ? '' : (!l.vmin || !l.vmax || l.vmin===l.vmax) ? brl(l.vmin||l.vmax,0) : brl(l.vmin,0) + '–' + fmt(l.vmax,0);
+const locDe = p => Plantoes.findLoc(S.plt.locs, p.local);
+
 // pagamento no extrato igual a um plantão já recebido (ou à soma dos do mesmo dia e local)
 function plPagoIgual(v, d){
   const pg = plLista().filter(p=>p.pago && !p.rec && p.pagoEm && Math.abs(diasEntre(p.pagoEm, d)) <= 10);
@@ -1712,95 +1696,278 @@ function linhaPlantoesMes(P){
   const sub = L.length ? (L.length - ab.length ? (L.length - ab.length) + ' recebido' + (L.length - ab.length > 1 ? 's' : '') + (ab.length ? ', ' : '') : '')
       + (ab.length ? ab.length + ' a receber' : '') + (P.plant > P.plReg + 1 ? ' + previsão' : '')
     : 'previsão do cenário';
-  return `<button class="r" data-act="ir" data-v="plantoes"><span class="tx"><b>Plantões</b><span>${esc(sub)} · sem o imposto</span></span>
+  return `<button class="r" data-act="ir" data-v="plantoes" data-plsub="receber"><span class="tx"><b>Plantões</b><span>${esc(sub)} · sem o imposto</span></span>
     <span class="v">${brl(P.plant)} ›</span></button>`;
 }
 function vPlantoes(){
-  const seg = `<div class="seg" role="tablist">
-    <button class="${UI.plSub!=='locais'?'on':''}" data-act="plsub" data-v="agenda" role="tab">Agenda e pagamentos</button>
-    <button class="${UI.plSub==='locais'?'on':''}" data-act="plsub" data-v="locais" role="tab">Locais</button></div>`;
-  return seg + (UI.plSub==='locais' ? vLocais() : vPlAgenda());
+  const sub = ['mes','receber','locais'].includes(UI.plSub) ? UI.plSub : 'mes';
+  const seg = `<div class="seg" role="tablist">${[['mes','Mês'],['receber','A receber'],['locais','Locais']].map(([k,n])=>
+    `<button class="${sub===k?'on':''}" data-act="plsub" data-v="${k}" role="tab" aria-selected="${sub===k}">${n}</button>`).join('')}</div>`;
+  return seg + (sub==='receber' ? vPlReceber() : sub==='locais' ? vLocais() : vPlMes());
 }
-const normNome = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function linhaPl(p){
+  const st = plSt(p);
+  const sub = [p.horas ? hTxt(p.horas) : '',
+    st==='pago' ? 'recebido ' + ddmm(p.pagoEm) : st==='vencido' ? 'era para cair ' + ddmm(p.prev) + ': cobrar'
+      : st==='tent' ? 'a confirmar' : 'cai ' + ddmm(plPrev(p)) + (p.prev ? '' : ' (estimado)')].filter(Boolean).join(' · ');
+  return `<button class="r plr" data-act="pl-ed" data-v="${esc(p.id)}">
+    <span class="dt"><b>${+p.data.slice(8)}</b><span>${DSEM[dataD(p.data).getDay()]}</span></span>
+    <span class="tx"><b>${plTag(p.tipo)}${esc(plSig(p.local) || 'Plantão')}</b><span class="${st==='vencido'?'warn':st==='pago'?'ok':''}">${esc(sub)}</span></span>
+    <span class="v${p.conf ? '' : ' mut2'}">${brl(plRecebe(p),0)}</span></button>`;
+}
+function vPlMes(){
+  const m = UI.plMes || MES();
+  const L = S.plt.ps.filter(p=>p.data.slice(0,7)===m).sort(porData), conf = L.filter(p=>p.conf);
+  const soma = f => conf.reduce((s,p)=>s + f(p), 0);
+  const horas = soma(p=>p.horas), bruto = soma(p=>p.bruto), sem = soma(plRecebe), liq = soma(p=>plC(p).liq);
+  const rec = soma(p=>p.pago ? plRecebe(p) : 0), custos = sem - liq;
+  const kpi = (n, v) => `<div><div class="lbl">${n}</div><div class="num">${v}</div></div>`;
+  const sw = `<div class="mswitch"><button data-act="pl-mes" data-v="-1" aria-label="Mês anterior">‹</button><span>${ymRot(m)}</span><button data-act="pl-mes" data-v="1" aria-label="Próximo mês">›</button></div>`;
+  const tent = L.length - conf.length;
+  return `<div class="card">
+    <div class="hd" style="align-items:center;margin-bottom:0"><span class="lbl">plantões de ${mesNome(m)}</span>${sw}</div>
+    ${conf.length ? `<div class="rz3">${kpi(conf.length > 1 ? conf.length + ' plantões' : '1 plantão', hTxt(horas))}${kpi('bruto', brl(bruto,0))}${kpi('sem imposto', brl(sem,0))}</div>
+      <div class="small mut2">${rec > 0.5 ? 'Recebido ' + brl(rec,0) + ' de ' + brl(sem,0) + '.' : 'Nada recebido ainda.'}${custos > 0.5 ? ' Tirando transporte e gastos: ' + brl(liq,0) + (horas ? ', ' + brl(liq/horas,0) + ' por hora' : '') + '.' : ''}${tent ? ' ' + tent + ' a confirmar, fora da conta.' : ''}</div>`
+    : `<div class="small mut2" style="margin-top:8px">${tent ? tent + ' a confirmar, fora da conta.' : 'Nenhum plantão anotado neste mês.'}</div>`}
+  </div>
+  ${L.length ? `<div class="card flush"><div class="rows">${L.map(linhaPl).join('')}</div></div>` : ''}
+  <button class="btn blk pri" data-act="pl-novo" data-v="${m===MES() ? '' : m}">+ Plantão</button>`;
+}
+function vPlReceber(){
+  const H = HOJE(), M = MES(), ps = S.plt.ps;
+  const ab = ps.filter(p=>p.conf && !p.pago), tent = ps.filter(p=>!p.conf).sort(porData);
+  const tot = ab.reduce((s,p)=>s + plRecebe(p), 0), bru = ab.reduce((s,p)=>s + p.bruto, 0);
+  // por dia previsto e lugar: um "Recebi" marca todos de uma vez
+  const gr = [];
+  ab.forEach(p=>{ const d = plPrev(p), loc = plSig(p.local), k = d + '|' + loc, g = gr.find(x=>x.k===k);
+    if(g){ g.ps.push(p); g.v += plRecebe(p); if(p.prev) g.est = false; }
+    else gr.push({k, d, loc, ps:[p], v:plRecebe(p), est:!p.prev, atr:!!(p.prev && p.prev < H)}); });
+  gr.sort((a,b)=>(b.atr - a.atr) || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+  const linha = g => `<div class="r"><span class="tx"><b class="${g.atr?'warn':''}">${esc(g.loc || 'Plantão')}</b>
+      <span>${g.ps.length > 1 ? g.ps.length + ' plantões (' + g.ps.sort(porData).map(p=>ddmm(p.data)).join(', ') + ')' : 'plantão de ' + plDia(g.ps[0].data)}</span>
+      <span class="${g.atr?'warn':''}">${g.atr ? 'era para cair ' + ddmm(g.d) + ': cobrar' : 'cai ' + (g.d===H ? 'hoje' : diaCurto(g.d)) + (g.est ? ' (estimado)' : '')}</span></span>
+    <span class="v">${brl(g.v,0)}</span>
+    <button class="btn sm" data-act="pl-recebi" data-v="${esc(g.ps.map(p=>p.id).join(','))}">Recebi</button></div>`;
+  const linhaT = p => `<div class="r"><span class="tx"><b>${esc(plSig(p.local) || 'Plantão')}</b><span>${plDia(p.data)} · ${brl(plRecebe(p),0)}</span></span>
+    <button class="btn sm" data-act="pl-conf" data-v="${esc(p.id)}">Confirmar</button><button class="btn sm ghost" data-act="pl-nao" data-v="${esc(p.id)}">Não vai</button></div>`;
+  const recM = ps.filter(p=>p.pago && p.pagoEm.slice(0,7)===M);
+  const recB = recM.reduce((s,p)=>s + p.bruto, 0), recI = recM.reduce((s,p)=>s + plC(p).imposto, 0);
+  return `<div class="card">
+    <div class="lbl">a receber dos plantões</div>
+    <div class="num" style="font-size:34px;line-height:1.15;margin-top:4px">${brl(tot,0)}</div>
+    <div class="small mut2">${ab.length ? ab.length + (ab.length > 1 ? ' plantões' : ' plantão') + ' · já sem o imposto (' + brl(bru,0) + ' brutos)' : 'Nada em aberto.'}</div>
+  </div>
+  ${gr.length ? `<div class="card flush"><div class="hd" style="padding:14px 16px 0;margin-bottom:2px"><span class="lbl">quando cai</span></div><div class="rows">${gr.map(linha).join('')}</div></div>` : ''}
+  ${tent.length ? `<div class="card flush"><div class="hd" style="padding:14px 16px 0;margin-bottom:2px"><span class="lbl">a confirmar · fora da previsão</span></div><div class="rows">${tent.map(linhaT).join('')}</div></div>` : ''}
+  ${recI > 0.5 ? `<div class="nota">Em ${mesNome(M)} entraram <b>${brl(recB,0)}</b> de plantões. Deixe <b>${brl(recI,0)}</b> separados para o imposto.</div>` : ''}
+  <div class="tiny mut">Quando o dinheiro cair, toque “Recebi”: a previsão e o plano de resgates mudam sozinhos. Se você importar o extrato do banco, o app marca sozinho.</div>`;
+}
+
+/* lugares de plantão */
+const LTXT = [['pag','Pagamento'],['contr','Contratação'],['contato','Contato'],['end','Endereço'],['mov','Movimento'],['apoio','Apoio e estrutura'],
+  ['exames','Exames no local'],['facil','Facilidades'],['pront','Prontuário'],['notas','Suas notas']];
 function vLocais(){
-  const L = S.locais, H = HOJE(), ps = plLista();
-  const comInfo = new Set(L.map(x=>normNome(x.n)));
-  const semInfo = [...new Set(ps.map(p=>p.loc).filter(Boolean))].filter(n=>!comInfo.has(normNome(n)));
-  const btn = (act, id, k, txt) => `<button class="btn sm" data-act="${act}" data-v="${id}"${k?` data-k="${k}"`:''}>${txt}</button>`;
-  const cartao = x => {
-    const meus = ps.filter(p=>normNome(p.loc)===normNome(x.n));
-    const prox = meus.filter(p=>p.d >= H).sort((a,b)=>a.d < b.d ? -1 : 1)[0];
-    const aRec = meus.filter(p=>!p.pago).reduce((s,p)=>s + plLiq(p), 0);
-    const ver = UI.locVer === x.id;
-    const host = x.url ? x.url.replace(/^https?:\/\//i,'').replace(/\/.*$/,'') : '';
-    const kv = (k, val, acs) => `<div class="kv"><span>${k}</span><span class="val">${val}</span><span class="acs">${acs||''}</span></div>`;
-    return `<div class="card loc">
-      <div class="hd" style="margin-bottom:6px"><b style="font-size:16px">${esc(x.n)}</b><button class="lnk" data-act="loc-ed" data-v="${esc(x.id)}">editar</button></div>
-      ${meus.length ? `<div class="tiny mut2" style="margin-bottom:6px">${prox ? 'próximo plantão ' + diaCurto(prox.d) : meus.length + (meus.length>1?' plantões anotados':' plantão anotado')}${aRec > 0 ? ' · a receber ' + brl(aRec,0) : ''}</div>` : ''}
-      ${x.url ? kv('Sistema', `<a class="lnk" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>`, btn('loc-cp', x.id, 'url', 'Copiar')) : ''}
-      ${x.user ? kv('Usuário', `<span class="num" style="font-size:15px">${esc(x.user)}</span>`, btn('loc-cp', x.id, 'user', 'Copiar')) : ''}
-      ${x.pass ? kv('Senha', ver ? `<span class="num" style="font-size:15px">${esc(x.pass)}</span>` : '<span aria-label="senha escondida">••••••</span>',
-          btn('loc-ver', x.id, '', ver ? 'Esconder' : 'Mostrar') + btn('loc-cp', x.id, 'pass', 'Copiar')) : ''}
-      ${x.end ? kv('Endereço', esc(x.end)) : ''}
-      ${x.contato ? kv('Contato', esc(x.contato)) : ''}
-      ${x.notas ? `<div class="kv" style="grid-template-columns:1fr"><span>Anotações</span><span class="val notas small">${esc(x.notas)}</span></div>` : ''}
-    </div>`;
+  const locs = S.plt.locs, H = HOJE(), porLoc = {}, sem = new Map();
+  S.plt.ps.forEach(p=>{ const l = locDe(p); if(l) (porLoc[l.id] = porLoc[l.id] || []).push(p);
+    else if(p.local){ const n = plSig(p.local); if(!sem.has(Plantoes.fold(n))) sem.set(Plantoes.fold(n), n); } });
+  const nomeSt = Object.fromEntries(Plantoes.LST);
+  const linha = l => {
+    const ps = porLoc[l.id] || [], prox = ps.filter(p=>p.data >= H).sort(porData)[0];
+    const aRec = ps.filter(p=>p.conf && !p.pago).reduce((s,p)=>s + plRecebe(p), 0);
+    const sub = [l.cidade, l.dist.replace(/\s*\(conferir\)/i,''), valTxt(l)].filter(Boolean).join(' · ');
+    const extra = [prox ? 'próximo plantão ' + diaCurto(prox.data) : '', aRec > 0 ? 'a receber ' + brl(aRec,0) : '', l.user || l.pass ? 'login salvo' : ''].filter(Boolean).join(' · ');
+    return `<button class="r" data-act="loc-ver" data-v="${esc(l.id)}"><span class="tx"><b>${esc(l.nome)}</b>${sub ? `<span class="um">${esc(sub)}</span>` : ''}${extra ? `<span class="acc-t">${esc(extra)}</span>` : ''}</span><span class="mut" aria-hidden="true">›</span></button>`;
   };
-  return `<div class="tiny mut">Sistema, login e o que você precisa lembrar de cada lugar. Fica só nos dados do seu app, junto com as finanças.</div>
-  ${L.map(cartao).join('') || `<div class="nota">Nenhum local ainda.</div>`}
-  ${semInfo.length ? `<div class="card"><div class="lbl" style="margin-bottom:8px">dos seus plantões, sem informações</div>
-    <div class="chips">${semInfo.map(n=>`<button class="chip" data-act="loc-novo" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>` : ''}
+  const secoes = ['cadastrado','contato','docs','avaliar','descartado'].map(st=>{
+    const L = locs.filter(l=>l.status===st).sort((a,b)=>a.nome.localeCompare(b.nome, 'pt-BR'));
+    if(!L.length) return '';
+    const corpo = `<div class="card flush"><div class="rows">${L.map(linha).join('')}</div></div>`;
+    if(st==='descartado') return `<details class="como locdesc"><summary>${esc(nomeSt[st])} (${L.length})</summary>${corpo}</details>`;
+    return `<div class="loc-sec"><div class="lbl">${esc(nomeSt[st])} · ${L.length}</div>${corpo}</div>`;
+  }).join('');
+  return `${secoes || `<div class="nota">Nenhum local ainda. Anote os hospitais: contato, valores, vagas, perguntas a fazer e o login do sistema.</div>`}
+  ${sem.size ? `<div class="card"><div class="lbl" style="margin-bottom:8px">dos seus plantões, sem ficha</div>
+    <div class="chips">${[...sem.values()].map(n=>`<button class="chip" data-act="loc-novo" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>` : ''}
   <button class="btn blk pri" data-act="loc-novo" data-v="">+ Novo local</button>
-  ${L.some(x=>x.pass) && !temPin() ? `<div class="tiny mut2">Tem senha guardada aqui. Se quiser mais proteção, ligue o cadeado em Ajustes: o app pede um PIN para abrir.</div>` : ''}`;
+  ${locs.some(l=>l.pass) && !temPin() ? `<div class="tiny mut2">Tem senha guardada aqui. Para mais proteção, ligue o cadeado em Ajustes: o app pede um PIN para abrir.</div>` : ''}`;
 }
-function shLocal(){
-  const x = UI.loc, novo = !S.locais.some(l=>l.id===x.id);
-  const f = (k, rot, ph, extra) => `<label class="fld"><span>${rot}</span><input class="inp" data-loc="${k}" value="${esc(x[k]||'')}" placeholder="${ph}" autocomplete="off" autocapitalize="off" spellcheck="false"${extra||''}></label>`;
-  return `<div class="sh-hd"><h2>${novo ? 'Novo local' : esc(x.n || 'Local')}</h2><button class="x" data-act="fechar">fechar</button></div>
-  ${f('n', 'Nome', 'ex.: Hospital M\'Boi Mirim', ' autocapitalize="words" spellcheck="true"')}
-  ${f('url', 'Sistema (endereço do site)', 'https://…', ' inputmode="url"')}
-  <div class="row2">${f('user', 'Usuário', 'login')}${f('pass', 'Senha', '')}</div>
-  ${f('end', 'Endereço', 'rua, número, bairro', ' autocapitalize="sentences" spellcheck="true"')}
-  ${f('contato', 'Contato', 'coordenação, escala, telefone', ' autocapitalize="sentences" spellcheck="true"')}
-  <label class="fld"><span>Anotações</span><textarea class="txt" data-loc="notas" placeholder="onde estacionar, sala do médico, como pede exame, quem paga e quando…" style="min-height:110px;font:inherit">${esc(x.notas||'')}</textarea></label>
+function shLocVer(){
+  const l = S.plt.locs.find(x=>x.id===UI.locId);
+  if(!l) return `<div class="sh-hd"><h2>Local</h2><button class="x" data-act="fechar">fechar</button></div><div class="small mut2">Esse local foi apagado.</div>`;
+  const ps = S.plt.ps.filter(p=>locDe(p)===l).sort(porData);
+  const tel = Plantoes.phoneOf(l.contato), mapa = Plantoes.mapUrl(l), ver = UI.locVer===l.id;
+  const host = l.sis ? l.sis.replace(/^https?:\/\//i,'').replace(/\/.*$/,'') : '';
+  const fora = h => ` href="${esc(h)}" target="_blank" rel="noopener noreferrer"`;
+  const btn = (act, k, txt) => `<button class="btn sm" data-act="${act}" data-v="${esc(l.id)}"${k?` data-k="${k}"`:''}>${txt}</button>`;
+  const kv = (k, val, acs) => `<div class="kv"><span>${k}</span><span class="val">${val}</span><span class="acs">${acs||''}</span></div>`;
+  const acoes = [tel && tel.tel ? `<a class="btn sm" href="tel:${esc(tel.tel)}">Ligar</a>` : '', tel && tel.wa ? `<a class="btn sm"${fora('https://wa.me/' + tel.wa)}>WhatsApp</a>` : '',
+    mapa ? `<a class="btn sm"${fora(mapa)}>Mapa</a>` : ''].filter(Boolean);
+  const vaga = (v, i) => {
+    const val = v.valor ? brl(v.valor,0) : v.vh ? brl(v.vh,0) + '/h' : '';
+    const med = /^\d+$/.test(v.med) ? v.med + (+v.med > 1 ? ' médicos' : ' médico') : v.med;
+    const t = [v.turno, v.horario, v.horas ? hTxt(v.horas) : ''].filter(Boolean).join(' · '), o = [med, v.obs].filter(Boolean).join(' · ');
+    return `<div class="r"><span class="tx"><b>${esc(v.setor || 'Vaga')}</b>${t ? `<span>${esc(t)}</span>` : ''}${o ? `<span>${esc(o)}</span>` : ''}</span>
+      ${val ? `<span class="v">${val}</span>` : ''}<button class="btn sm" data-act="pl-vaga" data-v="${esc(l.id)}" data-i="${i}" aria-label="Lançar plantão desta vaga">Lançar</button></div>`;
+  };
+  const feitas = l.perg.filter(q=>q.ok).length, aRec = ps.filter(p=>p.conf && !p.pago).reduce((s,p)=>s + plRecebe(p), 0);
+  return `<div class="sh-hd"><h2>${esc(l.nome)}</h2><button class="x" data-act="fechar">fechar</button></div>
+  <div class="small mut2" style="margin:-4px 0 12px">${esc([l.cidade, l.dist, Object.fromEntries(Plantoes.LST)[l.status]].filter(Boolean).join(' · '))}</div>
+  ${acoes.length ? `<div class="chips" style="margin-bottom:12px">${acoes.join('')}</div>` : ''}
+  <div class="loc">
+    ${l.sis ? kv('Sistema', `<a class="lnk"${fora(l.sis)}>${esc(host)}</a>`, btn('loc-cp', 'sis', 'Copiar')) : ''}
+    ${l.user ? kv('Usuário', `<span class="num" style="font-size:15px">${esc(l.user)}</span>`, btn('loc-cp', 'user', 'Copiar')) : ''}
+    ${l.pass ? kv('Senha', ver ? `<span class="num" style="font-size:15px">${esc(l.pass)}</span>` : '<span aria-label="senha escondida">••••••</span>',
+        btn('loc-senha', '', ver ? 'Esconder' : 'Mostrar') + btn('loc-cp', 'pass', 'Copiar')) : ''}
+    ${valTxt(l) ? kv('Valores', esc(valTxt(l))) : ''}
+    ${LTXT.filter(([k])=>l[k]).map(([k,n])=>`<div class="kv um1"><span>${n}</span><span class="val notas">${esc(l[k])}</span></div>`).join('')}
+  </div>
+  ${l.vagas.length ? `<div class="lbl" style="margin:18px 0 2px">vagas</div><div class="rows rf">${l.vagas.map(vaga).join('')}</div>` : ''}
+  <div class="lbl" style="margin:18px 0 4px">perguntas${l.perg.length ? ' · ' + feitas + ' de ' + l.perg.length + ' respondidas' : ''}</div>
+  ${l.perg.map((q, i)=>`<label class="sw"><input type="checkbox" data-act="perg-tg" data-v="${esc(l.id)}" data-i="${i}"${q.ok?' checked':''}><span class="${q.ok?'mut':''}">${esc(q.t)}</span></label>`).join('')}
+  <div class="row2" style="margin-top:4px"><input class="inp" id="perg-nova" placeholder="nova pergunta" autocomplete="off" aria-label="Nova pergunta"><button class="btn sm" data-act="perg-add" data-v="${esc(l.id)}" style="flex:none">Adicionar</button></div>
+  <div class="lbl" style="margin:18px 0 2px">seus plantões aqui</div>
+  ${ps.length ? `<div class="small mut2" style="margin-bottom:2px">${ps.length > 1 ? ps.length + ' anotados' : '1 anotado'}${aRec > 0 ? ' · a receber ' + brl(aRec,0) : ''}</div>
+    <div class="rows rf">${ps.slice(-5).reverse().map(linhaPl).join('')}</div>` : `<div class="small mut2">Nenhum ainda.</div>`}
+  <div class="btns" style="margin-top:16px"><button class="btn pri" data-act="pl-novo-loc" data-v="${esc(l.id)}">+ Plantão aqui</button><button class="btn" data-act="loc-ed" data-v="${esc(l.id)}">Editar</button></div>`;
+}
+// editar um lugar: os campos são lidos de data-lf (texto) e data-vg (vagas) na hora de salvar
+function shLocEd(){
+  const x = UI.locEd, novo = !S.plt.locs.some(l=>l.id===x.id);
+  const f = (k, rot, ph, extra) => `<label class="fld"><span>${rot}</span><input class="inp" data-lf="${k}" value="${esc(x[k]==null?'':x[k])}" placeholder="${ph||''}" autocomplete="off"${extra||''}></label>`;
+  const t = (k, rot, ph) => `<label class="fld"><span>${rot}</span><textarea class="txt" data-lf="${k}" placeholder="${ph||''}" style="min-height:72px;font:inherit">${esc(x[k]||'')}</textarea></label>`;
+  const semCorr = ' autocapitalize="off" spellcheck="false"';
+  const vg = (v, i) => `<div class="vg"><div class="row2">
+      <input class="inp" data-vg="${i}.setor" value="${esc(v.setor)}" placeholder="setor (PS, enfermaria…)" aria-label="Setor">
+      <input class="inp" data-vg="${i}.turno" value="${esc(v.turno)}" placeholder="turno" aria-label="Turno" style="flex:.6"></div>
+    <div class="row2"><input class="inp" data-vg="${i}.horario" value="${esc(v.horario)}" placeholder="horário" aria-label="Horário">
+      <input class="inp n" data-vg="${i}.horas" value="${v.horas||''}" placeholder="horas" inputmode="decimal" aria-label="Horas">
+      <input class="inp n" data-vg="${i}.valor" value="${v.valor?fmtIn(v.valor):''}" placeholder="R$" inputmode="decimal" aria-label="Valor do plantão"></div>
+    <div class="row2"><input class="inp" data-vg="${i}.obs" value="${esc(v.obs)}" placeholder="observação" aria-label="Observação">
+      <button class="btn sm ghost dng" data-act="vg-del" data-i="${i}" style="flex:none">Tirar</button></div></div>`;
+  return `<div class="sh-hd"><h2>${novo ? 'Novo local' : 'Editar local'}</h2><button class="x" data-act="fechar">fechar</button></div>
+  ${f('nome', 'Nome', 'ex.: Hospital Santa Clara', ' autocapitalize="words"')}
+  <div class="lbl" style="margin:4px 0 8px">situação</div>
+  <div class="chips" style="margin-bottom:14px">${Plantoes.LST.map(([k,n])=>`<button class="chip${x.status===k?' on':''}" data-act="loc-st" data-v="${k}">${n}</button>`).join('')}</div>
+  <div class="row2">${f('cidade', 'Bairro ou cidade', '')}${f('dist', 'Distância', '~12 km')}</div>
+  <div class="row2">${f('vmin', 'Menor valor (R$)', '', ' inputmode="decimal"')}${f('vmax', 'Maior valor (R$)', '', ' inputmode="decimal"')}</div>
+  ${f('pag', 'Quando paga', 'ex.: 30 dias depois do plantão')}
+  ${f('contato', 'Contato', 'escala, coordenação, telefone')}
+  ${f('end', 'Endereço', 'rua, número, bairro')}
+  <div class="lbl" style="margin:10px 0 8px">sistema do hospital</div>
+  ${f('sis', 'Endereço do sistema', 'https://…', ' inputmode="url"' + semCorr)}
+  <div class="row2">${f('user', 'Usuário', 'login', semCorr)}${f('pass', 'Senha', '', semCorr)}</div>
+  <div class="lbl" style="margin:10px 0 8px">como é</div>
+  ${t('mov', 'Movimento', 'quantos pacientes, porta, observação…')}
+  ${t('apoio', 'Apoio e estrutura', 'outro médico, UTI, especialistas para chamar')}
+  ${t('exames', 'Exames no local', 'laboratório, raio-x, tomografia')}
+  ${t('contr', 'Contratação', 'PJ, PF, cooperativa, empresa')}
+  ${t('facil', 'Facilidades', 'estacionamento, comida, conforto')}
+  ${t('pront', 'Prontuário', 'qual sistema, papel')}
+  ${t('notas', 'Suas notas', '')}
+  ${t('perg', 'Perguntas a fazer (uma por linha)', 'tem outro médico no plantão?')}
+  <div class="lbl" style="margin:10px 0 8px">vagas</div>
+  ${(x.vagas||[]).map(vg).join('')}
+  <button class="btn sm blk" data-act="vg-add" style="margin-bottom:16px">+ Vaga</button>
   <button class="btn pri blk" data-act="loc-salvar" style="min-height:50px">Salvar</button>
-  ${novo ? '' : `<button class="btn blk" data-act="loc-del" style="margin-top:8px;color:var(--warn)">Apagar este local</button>`}`;
+  ${novo ? '' : `<button class="btn ghost blk dng" data-act="loc-del" style="margin-top:6px">Apagar este local</button>`}`;
 }
-function lerLocal(){ document.querySelectorAll('[data-loc]').forEach(i=>{ UI.loc[i.dataset.loc] = i.value; }); }
+// lê o formulário do lugar para UI.locEd (perguntas: uma por linha, mantendo as já respondidas)
+function lerLocEd(){
+  const x = UI.locEd;
+  document.querySelectorAll('[data-lf]').forEach(i=>{ x[i.dataset.lf] = i.value; });
+  document.querySelectorAll('[data-vg]').forEach(i=>{ const [k, c] = i.dataset.vg.split('.'); if(x.vagas[+k]) x.vagas[+k][c] = i.value; });
+}
+function locDoForm(){
+  const x = UI.locEd, antes = S.plt.locs.find(l=>l.id===x.id);
+  const ok = new Set(((antes && antes.perg) || []).filter(q=>q.ok).map(q=>q.t));
+  const perg = String(x.perg||'').split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t, ok:ok.has(t)}));
+  return Plantoes.normLoc(Object.assign({}, x, {perg, t:Date.now()}));
+}
+function abrirLocEd(l, nome){
+  const base = l || {id:Plantoes.novoId('l'), nome:nome||'', status:'avaliar', vagas:[], perg:[]};
+  UI.locEd = Object.assign({}, base, {vagas:(base.vagas||[]).map(v=>Object.assign({}, v)), perg:(base.perg||[]).map(q=>q.t).join('\n')});
+  abrir('locedit');
+}
+
+/* formulário de plantão: UI.pf guarda o rascunho (texto dos campos) até salvar */
+function novoPf(base){
+  const H = HOJE(), b = base || {};
+  return {id:'', data:b.data||H, local:b.local||'', empresa:b.empresa||'', tipo:b.tipo||'', horas:b.horas?String(b.horas).replace('.',','):'12',
+    bruto:b.bruto?fmtIn(b.bruto):'', contrato:b.contrato||'PJ', prev:'', conf:true, pago:false, pagoEm:'', rec:false,
+    transp:b.transp||'nenhum', km:b.km?String(b.km):'', tv:b.tv?fmtIn(b.tv):'', desloc:b.desloc?String(b.desloc).replace('.',','):'',
+    gastos:'', buro:'', outros:'', notas:'', gi:[], custos:false};
+}
+function pfDe(p){
+  const s = v => v ? String(v).replace('.',',') : '';
+  return Object.assign({}, p, {horas:s(p.horas), bruto:p.bruto?fmtIn(p.bruto):'', km:s(p.km), tv:p.tv?fmtIn(p.tv):'', desloc:s(p.desloc),
+    gastos:p.gastos?fmtIn(p.gastos):'', buro:p.buro?fmtIn(p.buro):'', outros:p.outros?fmtIn(p.outros):'',
+    custos:!!(p.transp!=='nenhum' || p.gastos || p.buro || p.outros || p.desloc)});
+}
+function lerPf(){
+  document.querySelectorAll('[data-pf]').forEach(i=>{ UI.pf[i.dataset.pf] = i.type==='checkbox' ? i.checked : i.value; });
+  const d = document.querySelector('#sheet details.como'); if(d) UI.pf.custos = d.open;
+}
+function plDoForm(){
+  const f = UI.pf, antes = S.plt.ps.find(p=>p.id===f.id);
+  const o = Object.assign({}, f, {id:f.id || Plantoes.novoId('p'), tipo:f.tipo || Plantoes.guessTipo(f.local), t:antes ? antes.t : Date.now(),
+    rec:!!(f.pago && antes && antes.rec),
+    // gastos separados em itens (vindos do app antigo): ficam enquanto o total não mudar
+    gi:antes && antes.gi.length && Math.abs(Plantoes.num(f.gastos) - antes.gastos) < 0.005 ? antes.gi : []});
+  if(o.pago && !o.pagoEm) o.pagoEm = HOJE();
+  return Plantoes.normPl(o);
+}
+function pfOut(){
+  const p = plDoForm(); if(!p) return '';
+  const c = plC(p), prevEst = !p.prev && !p.pago ? Plantoes.prevPadrao(S.plt.ps.filter(x=>x.id!==p.id), p.local, p.data, plCfg()) : '';
+  return `<div class="pf-out"><div><span class="lbl">cai na conta</span><b class="num">${brl(p.bruto - c.imposto)}</b></div>
+    <div class="small mut2">${c.imposto ? 'imposto ' + fmt(c.aliq, c.aliq % 1 ? 1 : 0) + '%: ' + brl(c.imposto) : 'sem imposto'}${c.custos - c.imposto > 0.005 ? ' · custos ' + brl(c.custos - c.imposto) + ' · sobra ' + brl(c.liq) : ''}${p.horas ? ' · ' + brl(c.rh,0) + ' por hora' : ''}</div>
+    ${prevEst ? `<div class="tiny mut">Sem data para receber: o app conta com ${ddmm(prevEst)} (estimado).</div>` : ''}</div>`;
+}
+function shPl(){
+  const f = UI.pf, novo = !f.id;
+  const nomes = [...new Set(S.plt.ps.map(p=>p.local).concat(S.plt.locs.map(l=>l.nome)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const cfg = plCfg(), pct = n => fmt(n, n % 1 ? 1 : 0) + '%';
+  const chip = (k, v, n) => `<button class="chip${f[k]===v?' on':''}" data-act="pf-set" data-k="${k}" data-v="${v}">${n}</button>`;
+  const fl = (k, rot, extra, cls) => `<label class="fld"><span>${rot}</span><input class="inp${cls||''}" data-pf="${k}" value="${esc(f[k]||'')}" autocomplete="off"${extra||''}></label>`;
+  return `<div class="sh-hd"><h2>${novo ? 'Novo plantão' : 'Editar plantão'}</h2><button class="x" data-act="fechar">fechar</button></div>
+  <div class="row2">${fl('data', 'Dia', ' type="date"')}${fl('horas', 'Horas', ' inputmode="decimal"', ' n')}</div>
+  <label class="fld"><span>Onde</span><input class="inp" data-pf="local" value="${esc(f.local)}" list="pl-locais" placeholder="hospital ou evento" autocomplete="off" autocapitalize="words"></label>
+  <datalist id="pl-locais">${nomes.map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>
+  <div class="chips" style="margin:-4px 0 12px">${Plantoes.TORD.map(k=>chip('tipo', k, Plantoes.TIPOS[k][1])).join('')}</div>
+  ${fl('bruto', 'Valor do plantão (bruto, R$)', ' inputmode="decimal" placeholder="0,00"', ' n')}
+  <div class="lbl" style="margin:2px 0 8px">recebe como</div>
+  <div class="chips" style="margin-bottom:12px">${chip('contrato', 'PJ', 'PJ · ' + pct(cfg.aliqPJ))}${chip('contrato', 'PF', 'PF · ' + pct(cfg.aliqPF))}${chip('contrato', 'Outro', 'Outro · sem imposto')}</div>
+  <div class="row2">${fl('prev', 'Recebe em', ' type="date"')}${fl('empresa', 'Empresa que paga', ' placeholder="opcional"')}</div>
+  <label class="sw"><input type="checkbox" data-pf="conf"${f.conf?' checked':''}> Confirmado (desmarque se ainda é só uma possibilidade)</label>
+  <label class="sw"><input type="checkbox" data-pf="pago"${f.pago?' checked':''}> Já recebi</label>
+  ${f.pago ? fl('pagoEm', 'Caiu na conta em', ' type="date"') : ''}
+  <details class="como"${f.custos?' open':''}><summary>Custos: transporte, gastos, burocracia</summary>
+    <div class="chips" style="margin:6px 0 12px">${chip('transp', 'nenhum', 'Sem transporte')}${chip('transp', 'carro', 'Carro')}${chip('transp', 'app', 'App/táxi')}</div>
+    ${f.transp==='carro' ? fl('km', 'Km ida e volta', ' inputmode="decimal"', ' n') : f.transp==='app' ? fl('tv', 'Valor do app ida e volta (R$)', ' inputmode="decimal"', ' n') : ''}
+    <div class="row2">${fl('desloc', 'Horas no trânsito', ' inputmode="decimal"', ' n')}${fl('gastos', 'Gastos no plantão (R$)', ' inputmode="decimal"', ' n')}</div>
+    <div class="row2">${fl('buro', 'Burocracia (R$)', ' inputmode="decimal"', ' n')}${fl('outros', 'Outros (R$)', ' inputmode="decimal"', ' n')}</div>
+  </details>
+  <label class="fld" style="margin-top:12px"><span>Notas</span><textarea class="txt" data-pf="notas" style="min-height:64px;font:inherit">${esc(f.notas||'')}</textarea></label>
+  <div id="pf-out">${pfOut()}</div>
+  <button class="btn pri blk" data-act="pf-salvar" style="min-height:52px;margin-top:12px">${novo ? 'Anotar plantão' : 'Salvar'}</button>
+  ${novo ? '' : `<button class="btn ghost blk dng" data-act="pf-del" style="margin-top:6px">Apagar este plantão</button>`}`;
+}
+// ao escolher o lugar num plantão novo: repete o que foi no último plantão de lá
+function pfAutoLocal(){
+  const f = UI.pf; if(f.id) return;
+  const u = Plantoes.ultimoEm(S.plt.ps, f.local); if(!u) return;
+  if(!f.tipo) f.tipo = u.tipo;
+  if(!nnum(f.bruto) && u.bruto) f.bruto = fmtIn(u.bruto);
+  if(u.horas && (!f.horas || f.horas==='12')) f.horas = String(u.horas).replace('.',',');
+  f.contrato = u.contrato; if(!f.empresa) f.empresa = u.empresa;
+  if(f.transp==='nenhum' && u.transp!=='nenhum'){ f.transp = u.transp; f.km = u.km ? String(u.km) : ''; f.tv = u.tv ? fmtIn(u.tv) : ''; f.custos = true; }
+  renderSheet();
+}
 async function copiar(t){
   try { await navigator.clipboard.writeText(t); toast('Copiado'); return; } catch(e){}
   const i = document.createElement('textarea'); i.value = t; i.setAttribute('readonly', ''); i.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
   document.body.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch(e){} i.remove();
   toast(ok ? 'Copiado' : 'Não deu para copiar aqui. Toque em “Mostrar” e copie à mão.');
-}
-function vPlAgenda(){
-  const pl = S.pl, H = HOJE(), M = MES();
-  if(!pl || !pl.url) return `<div class="nota">Os plantões vêm do app de plantões, quando o Financeiro está aberto no Claude.</div>`;
-  const L = plLista(), ab = L.filter(p=>!p.pago), atr = plAtrasados();
-  const tot = ab.reduce((s,p)=>s + plLiq(p), 0), bru = ab.reduce((s,p)=>s + (+p.b||0), 0);
-  // próximos pagamentos: por dia e local
-  const gr = [];
-  ab.filter(p=>!atr.includes(p)).forEach(p=>{ const d = plQuando(p), g = gr.find(x=>x.d===d && x.loc===p.loc);
-    if(g){ g.n++; g.v += plLiq(p); } else gr.push({d, loc:p.loc, n:1, v:plLiq(p), est:p.est}); });
-  gr.sort((a,b)=>a.d < b.d ? -1 : 1);
-  const cob = {};
-  atr.forEach(p=>{ const x = cob[p.loc] = cob[p.loc] || {n:0, v:0, prev:p.prev}; x.n++; x.v += plLiq(p); if(p.prev < x.prev) x.prev = p.prev; });
-  const linhas = Object.entries(cob).map(([loc,x])=>`<div class="r"><span class="tx"><b class="warn">${esc(loc||'Plantão')}</b><span>${x.n > 1 ? x.n + ' plantões · ' : ''}era para pagar ${ddmm(x.prev)}: cobrar</span></span><span class="v">${brl(x.v,0)}</span></div>`)
-    .concat(gr.slice(0,5).map(g=>`<div class="r"><span class="tx"><b>${esc(g.loc||'Plantão')}</b><span>${g.n > 1 ? g.n + ' plantões · ' : ''}${g.d===H ? 'hoje' : diaCurto(g.d)}${g.est ? ' (estimado)' : ''}</span></span><span class="v">${brl(g.v,0)}</span></div>`));
-  const mais = gr.slice(5);
-  if(mais.length) linhas.push(`<div class="r"><span class="tx"><b class="mut2">mais ${mais.reduce((s,g)=>s+g.n,0)} até ${ddmm(mais[mais.length-1].d)}</b></span><span class="v mut2">${brl(mais.reduce((s,g)=>s+g.v,0),0)}</span></div>`);
-  const rec = L.filter(p=>p.pago && plQuando(p).slice(0,7)===M);
-  const recB = rec.reduce((s,p)=>s + (+p.b||0), 0), recI = rec.reduce((s,p)=>s + (+p.imp||0), 0);
-  const tent = (pl.ps||[]).filter(p=>!p.conf && !p.pago).length;
-  const quando = UI.plVivo ? 'atualizado agora' : pl.em ? 'última atualização ' + ddmm(pl.em.slice(0,10)) : '';
-  return `<div class="card">
-    <div class="lbl">a receber dos plantões</div>
-    <div class="num" style="font-size:34px;line-height:1.15;margin-top:4px">${brl(tot,0)}</div>
-    <div class="small mut2">${ab.length ? ab.length + (ab.length > 1 ? ' plantões' : ' plantão') + ' · já sem o imposto (' + brl(bru,0) + ' brutos)' : 'Nada em aberto.'}${tent ? ' · ' + tent + ' a confirmar, fora da conta' : ''}</div>
-  </div>
-  ${linhas.length ? `<div class="card flush"><div class="hd" style="padding:14px 16px 0;margin-bottom:2px"><span class="lbl">quando cai</span></div><div class="rows">${linhas.join('')}</div></div>` : ''}
-  ${recB ? `<div class="nota">Em ${mesNome(M)} entraram <b>${brl(recB,0)}</b> de plantões. Deixe <b>${brl(recI,0)}</b> separados para o imposto.</div>` : ''}
-  <div class="tiny mut">Anote os plantões e toque “Recebi” no app aqui embaixo: a previsão e o plano de resgates mudam sozinhos.${quando ? ' ' + cap(quando) + '.' : ''}</div>`;
 }
 
 /* ─────────── MÊS ─────────── */
@@ -2096,7 +2263,7 @@ function renderSheet(){
   if(!UI.sheet){ bd.classList.remove('on','full'); sh.innerHTML=''; document.body.style.overflow=''; return; }
   bd.classList.add('on'); bd.classList.toggle('full', ['ajustes','ext','comp','conf','tabela'].includes(UI.sheet));
   document.body.style.overflow='hidden';
-  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, local:shLocal, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
+  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pl:shPl, locver:shLocVer, locedit:shLocEd, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
   sh.innerHTML = f ? f() : '';
   if(UI.sheet==='sync' && syncInfo()) mostrarQR();
 }
@@ -2630,7 +2797,7 @@ function aplicarExtrato(){
     else if(l.acao==='fatura'){ (S.pagos[m] = S.pagos[m]||{}).fatura = t.data; guardarVisto(t); n.fatura++; }
     else if(l.acao==='ignorar' || l.acao==='plano') guardarVisto(t);
     else if(l.acao==='entrada'){ S.entr.push({id:uid(), d:t.data, v:t.valor, t:t.desc, ext:t.id}); n.entrada++;
-      (l.pl||[]).forEach(id=>{ S.plRec[id] = t.data; }); }
+      (l.pl||[]).forEach(id=>{ const p = S.plt.ps.find(x=>x.id===id); if(p && !p.pago) Object.assign(p, {pago:true, conf:true, pagoEm:t.data, rec:true, t:Date.now()}); }); }
     else if(l.acao==='parcela'){
       const mm = mesDaFatura(t.data);
       S.itens.push({id:uid(), tipo:'cartao', nome:semParcela(t.desc), v:Math.abs(t.valor), n:t.parcela.n, de:ymAdd(mm, -(t.parcela.k-1))});
@@ -3265,6 +3432,17 @@ function shAjustes(){
     <label class="fld"><span>Vence dia</span><input class="inp n" data-cfg="cartao.dia" inputmode="numeric" value="${S.cartao.dia||''}" placeholder="—"></label>
   </div>
   <div class="tiny mut" style="margin:-4px 0 4px">Os dois vêm impressos na fatura. Compras a partir do melhor dia já caem na fatura seguinte.</div>
+  <div class="lbl" style="margin:18px 0 8px">plantões</div>
+  <div class="row2">
+    <label class="fld"><span>Imposto PJ (%)</span><input class="inp n" data-cfgp="aliqPJ" inputmode="decimal" value="${nIn(S.plt.cfg.aliqPJ)}"></label>
+    <label class="fld"><span>Imposto PF (%)</span><input class="inp n" data-cfgp="aliqPF" inputmode="decimal" value="${nIn(S.plt.cfg.aliqPF)}"></label>
+  </div>
+  <div class="row2">
+    <label class="fld"><span>Prazo (dias)</span><input class="inp n" data-cfgp="prazo" inputmode="numeric" value="${S.plt.cfg.prazo}"></label>
+    <label class="fld"><span>Km por litro</span><input class="inp n" data-cfgp="kmL" inputmode="decimal" value="${nIn(S.plt.cfg.kmL)}"></label>
+    <label class="fld"><span>Litro (R$)</span><input class="inp n" data-cfgp="litro" inputmode="decimal" value="${nIn(S.plt.cfg.litro)}"></label>
+  </div>
+  <div class="tiny mut" style="margin:-4px 0 18px">O prazo vale para o plantão sem data para receber, num lugar onde nenhum outro tinha data. Km e litro servem para a conta do transporte.</div>
   <div class="lbl" style="margin:0 0 8px">celular e computador</div>
   ${window.NuvemClaude && NuvemClaude.ativo ? `<button class="btn blk" data-act="sync">${esc(NuvemClaude.texto())}</button>` : (()=>{ const i = syncInfo(); return `<button class="btn blk${i?'':' pri'}" data-act="sync">${i ? (i.erro ? '⚠ Sincronização com problema' : '✓ Sincronizado ' + quando(i.em)) : 'Usar no celular e no computador'}</button>`; })()}
   <button class="btn blk" data-act="tabela" style="margin-top:8px">✎ Editar tudo em tabela</button>
@@ -3392,19 +3570,55 @@ document.addEventListener('click', e => {
 
   switch(a){
     case 'tab': UI.tab = v; UI.sub = b.dataset.sub || 'plano'; UI.mes = MES(); render(); window.scrollTo({top:0}); break;
-    case 'ir': UI.tab = v; if(b.dataset.sub) UI.sub = b.dataset.sub; render(); window.scrollTo({top:0}); break;
+    case 'ir': UI.tab = v; if(b.dataset.sub) UI.sub = b.dataset.sub; if(b.dataset.plsub) UI.plSub = b.dataset.plsub; render(); window.scrollTo({top:0}); break;
     case 'sub': UI.sub = v; render(); break;
-    case 'plsub': UI.plSub = v==='locais' ? 'locais' : 'agenda'; UI.locVer = null; render(); posPlantoes(); window.scrollTo({top:0}); break;
-    case 'loc-novo': UI.loc = {id:uid(), n:v||'', url:'', user:'', pass:'', end:'', contato:'', notas:''}; abrir('local'); break;
-    case 'loc-ed': { const x = S.locais.find(l=>l.id===v); if(!x) break; UI.loc = Object.assign({}, x); abrir('local'); break; }
-    case 'loc-salvar': { lerLocal(); const x = normLocal(UI.loc); if(!x.n){ toast('Coloque o nome do local'); break; }
-      if(UI.loc.url && UI.loc.url.trim() && !x.url){ toast('O endereço do sistema não parece um site'); break; }
-      snap(); const k = S.locais.findIndex(l=>l.id===x.id); if(k >= 0) S.locais[k] = x; else S.locais.push(x);
-      save(); UI.sheet = null; render(); toast('Local salvo', true); break; }
-    case 'loc-del': { const x = S.locais.find(l=>l.id===UI.loc.id); if(!x) break;
-      snap(); S.locais = S.locais.filter(l=>l.id!==x.id); save(); UI.sheet = null; render(); toast(x.n + ' apagado', true); break; }
-    case 'loc-ver': UI.locVer = UI.locVer===v ? null : v; renderView(); break;
-    case 'loc-cp': { const x = S.locais.find(l=>l.id===v); const k = b.dataset.k; if(x && ['url','user','pass'].includes(k) && x[k]) copiar(x[k]); break; }
+    case 'plsub': UI.plSub = ['mes','receber','locais'].includes(v) ? v : 'mes'; render(); window.scrollTo({top:0}); break;
+    case 'pl-mes': UI.plMes = ymAdd(UI.plMes || MES(), +v); renderView(); break;
+    case 'pl-novo': UI.pf = novoPf({data: v && v !== MES() ? v + '-01' : HOJE()}); abrir('pl'); break;
+    case 'pl-novo-loc': case 'pl-vaga': {
+      const l = S.plt.locs.find(x=>x.id===v); if(!l) break;
+      const u = S.plt.ps.filter(p=>locDe(p)===l).sort(porData).pop(), g = a==='pl-vaga' ? l.vagas[+b.dataset.i] : null;
+      const base = u ? {local:u.local, tipo:u.tipo, horas:u.horas, bruto:u.bruto, contrato:u.contrato, empresa:u.empresa, transp:u.transp, km:u.km, tv:u.tv, desloc:u.desloc}
+        : {local:l.nome, bruto:l.vmin};
+      if(g){ const tp = Plantoes.guessTipo(g.setor); if(tp!=='outro') base.tipo = tp; if(g.horas) base.horas = g.horas;
+        const val = g.valor || (g.vh && (g.horas || base.horas) ? g.vh * (g.horas || base.horas) : 0); if(val) base.bruto = val; }
+      UI.pf = novoPf(base);
+      if(g) UI.pf.notas = [g.setor, g.turno, g.horario].filter(Boolean).join(' · ');
+      abrir('pl'); break; }
+    case 'pl-ed': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break; UI.pf = pfDe(p); abrir('pl'); break; }
+    case 'pf-set': lerPf(); UI.pf[b.dataset.k] = v; if(b.dataset.k==='transp') UI.pf.custos = true; renderSheet(); break;
+    case 'pf-salvar': { lerPf(); const p = plDoForm();
+      if(!p){ toast('Coloque o dia do plantão'); break; }
+      if(!p.local){ toast('Coloque onde é o plantão'); break; }
+      snap(); p.t = Date.now();
+      const k = S.plt.ps.findIndex(x=>x.id===p.id); if(k >= 0) S.plt.ps[k] = p; else S.plt.ps.push(p);
+      if(UI.tab==='plantoes' && (UI.plSub||'mes')==='mes') UI.plMes = p.data.slice(0,7);
+      save(); UI.sheet = null; UI.pf = null; render(); toast(k >= 0 ? 'Plantão salvo' : 'Plantão anotado', true); break; }
+    case 'pf-del': { const p = S.plt.ps.find(x=>x.id===UI.pf.id); if(!p) break;
+      snap(); S.plt.ps = S.plt.ps.filter(x=>x.id!==p.id); save(); UI.sheet = null; UI.pf = null; render(); toast('Plantão apagado', true); break; }
+    case 'pl-recebi': { const ids = String(v||'').split(','), L = S.plt.ps.filter(p=>ids.includes(p.id) && !p.pago); if(!L.length) break;
+      snap(); L.forEach(p=>Object.assign(p, {pago:true, conf:true, pagoEm:HOJE(), rec:false, t:Date.now()}));
+      save(); render(); toast((L.length > 1 ? L.length + ' plantões marcados' : 'Marcado') + ' como recebido hoje', true); break; }
+    case 'pl-conf': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break; snap(); p.conf = true; p.t = Date.now(); save(); render(); toast('Confirmado: entrou na previsão', true); break; }
+    case 'pl-nao': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break; snap(); S.plt.ps = S.plt.ps.filter(x=>x.id!==v); save(); render(); toast('Plantão tirado', true); break; }
+    case 'loc-ver': UI.locId = v; UI.locVer = null; abrir('locver'); break;
+    case 'loc-senha': UI.locVer = UI.locVer===v ? null : v; renderSheet(); break;
+    case 'loc-cp': { const l = S.plt.locs.find(x=>x.id===v), k = b.dataset.k; if(l && ['sis','user','pass'].includes(k) && l[k]) copiar(l[k]); break; }
+    case 'loc-novo': abrirLocEd(null, v); break;
+    case 'loc-ed': { const l = S.plt.locs.find(x=>x.id===v); if(l) abrirLocEd(l); break; }
+    case 'loc-st': lerLocEd(); UI.locEd.status = v; renderSheet(); break;
+    case 'vg-add': lerLocEd(); UI.locEd.vagas.push({setor:'', turno:'', horario:'', horas:'', valor:'', vh:0, med:'', obs:''}); renderSheet(); break;
+    case 'vg-del': lerLocEd(); UI.locEd.vagas.splice(+b.dataset.i, 1); renderSheet(); break;
+    case 'loc-salvar': { lerLocEd(); const l = locDoForm();
+      if(!l){ toast('Coloque o nome do local'); break; }
+      if(String(UI.locEd.sis||'').trim() && !l.sis){ toast('O endereço do sistema não parece um site'); break; }
+      snap(); const k = S.plt.locs.findIndex(x=>x.id===l.id); if(k >= 0) S.plt.locs[k] = l; else S.plt.locs.push(l);
+      save(); UI.locEd = null; UI.locId = l.id; UI.locVer = null; abrir('locver'); renderView(); toast('Local salvo', true); break; }
+    case 'loc-del': { const l = S.plt.locs.find(x=>x.id===UI.locEd.id); if(!l) break;
+      snap(); S.plt.locs = S.plt.locs.filter(x=>x.id!==l.id); save(); UI.sheet = null; UI.locEd = null; render(); toast(l.nome + ' apagado', true); break; }
+    case 'perg-tg': { const l = S.plt.locs.find(x=>x.id===v), q = l && l.perg[+b.dataset.i]; if(!q) break; q.ok = !!b.checked; l.t = Date.now(); save(); renderSheet(); break; }
+    case 'perg-add': { const l = S.plt.locs.find(x=>x.id===v), i = document.getElementById('perg-nova'), t = i ? i.value.trim().slice(0,300) : '';
+      if(!l || !t) break; l.perg.push({t, ok:false}); l.t = Date.now(); save(); renderSheet(); break; }
     case 'selF': UI.selF = +v; render(); break;
     case 'novo-parc': abrirItem(null, UI.mes, 'cartao'); UI.ed.rep = 'parc'; renderSheet(); break;
     case 'mes': UI.mes = ymAdd(UI.mes, +v); render(); break;
@@ -3499,8 +3713,7 @@ document.addEventListener('click', e => {
     case 'sim': UI.sim = 500; abrir('sim'); break;
 
     // privacidade
-    case 'tema': if(!['claro','escuro','auto'].includes(v)) break; S.seg.tema = v; save(); render();
-      if(PLE && PLE.h && typeof PLE.h.update==='function'){ try { PLE.h.update(plCall()); } catch(e){} } break;
+    case 'tema': if(!['claro','escuro','auto'].includes(v)) break; S.seg.tema = v; save(); render(); break;
     case 'discreto': S.seg.discreto = !S.seg.discreto; save(); renderView(); if(UI.sheet==='ajustes') renderSheet();
       toast(S.seg.discreto ? 'Valores escondidos' : 'Valores à mostra'); break;
     case 'cadeado': UI.pin = {minutos:S.seg.minutos||5, dica:(S.seg.pin&&S.seg.pin.dica)||''}; abrir('pin'); break;
@@ -3668,6 +3881,8 @@ document.addEventListener('input', e => {
     return;
   }
   if(t.dataset.cfg2==='nome'){ S.nome = t.value.trim().slice(0,30); save(); return; }
+  if(t.dataset.pf && UI.pf){ UI.pf[t.dataset.pf] = t.type==='checkbox' ? t.checked : t.value; const o = document.getElementById('pf-out'); if(o) o.innerHTML = pfOut(); return; }
+  if(t.dataset.cfgp){ S.plt.cfg = Plantoes.normCfg(Object.assign({}, S.plt.cfg, {[t.dataset.cfgp]: t.value})); save(); return; }
   if(t.dataset.cfg){
     const [a,k] = t.dataset.cfg.split('.');
     S[a][k] = a==='cartao' ? (Math.min(Math.max(parseInt(t.value,10)||0,0),31) || null) : nnum(t.value);
@@ -3687,7 +3902,12 @@ document.addEventListener('change', e => {
     fr.onload = () => { try{ prepararImport(JSON.parse(fr.result)); }catch(_){ toast('Esse arquivo não parece um backup do app'); } };
     fr.readAsText(t.files[0]); t.value = '';
   }
-  if(t.dataset && t.dataset.cfg) renderView();
+  if(t.dataset && t.dataset.pf && UI.pf){
+    if(t.dataset.pf==='local'){ lerPf(); pfAutoLocal(); }
+    else if(t.dataset.pf==='pago'){ lerPf(); if(UI.pf.pago && !UI.pf.pagoEm) UI.pf.pagoEm = HOJE(); renderSheet(); }
+    return;
+  }
+  if(t.dataset && (t.dataset.cfg || t.dataset.cfgp)) renderView();
 });
 document.addEventListener('keydown', e => {
   if(CAD.travado){ if(/^\d$/.test(e.key)) teclaPin(e.key); else if(e.key==='Backspace') teclaPin('⌫'); e.preventDefault(); return; }

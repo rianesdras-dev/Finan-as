@@ -60,14 +60,16 @@
 
   /* Junta dois estados quando os dois aparelhos mudaram desde a última vez.
      Listas de registros com id: união por id (o registro do aparelho atual
-     vence). Objetos: união das chaves, recursiva. O resto: o do aparelho atual.
+     vence, menos quando os dois têm a hora da última mudança em t, número:
+     aí vence o mais novo). Objetos: união das chaves, recursiva. O resto: o do aparelho atual.
      Em comprovantes (compSync) o 0 marca apagado e vence o 1. */
   const ehObj = x => x && typeof x === 'object' && !Array.isArray(x);
   function mesclarValor(a, b, caminho) {
     if (Array.isArray(a) && Array.isArray(b)) {
       if (a.every(x => ehObj(x) && x.id != null) && b.every(x => ehObj(x) && x.id != null)) {
-        const ids = new Set(a.map(x => x.id));
-        return a.concat(b.filter(x => !ids.has(x.id)));
+        const ids = new Set(a.map(x => x.id)), deB = new Map(b.map(x => [x.id, x]));
+        const novo = x => { const y = deB.get(x.id); return y && typeof x.t === 'number' && typeof y.t === 'number' && y.t > x.t ? y : x; };
+        return a.map(novo).concat(b.filter(x => !ids.has(x.id)));
       }
       if (a.every(x => typeof x !== 'object') && b.every(x => typeof x !== 'object'))
         return [...new Set(a.concat(b))].sort();

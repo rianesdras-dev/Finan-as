@@ -44,6 +44,14 @@ test('mesclar junta listas por id, une objetos e respeita apagados de comprovant
   assert.deepEqual(m.compSync, { x1: 0, x2: 0, x3: 1 });
 });
 
+test('mesclar: registro com hora da mudança (t) fica com o mais novo; sem t, o do aparelho atual', () => {
+  const local = { plt: { ps: [{ id: 'p1', data: '2026-12-01', horas: 0, t: 0 }, { id: 'p2', data: '2026-12-02', horas: 6, t: 500 }] }, lanc: [{ id: 'a', v: 1, t: 'Mercado' }] };
+  const remoto = { plt: { ps: [{ id: 'p1', data: '2026-12-01', horas: 12, t: 100 }, { id: 'p2', data: '2026-12-02', horas: 8, t: 200 }] }, lanc: [{ id: 'a', v: 9, t: 'Feira' }] };
+  const m = JSON.parse(JSON.stringify(S.mesclar(local, remoto)));
+  assert.deepEqual(m.plt.ps.map(p => p.horas), [12, 6]);
+  assert.equal(m.lanc[0].v, 1);
+});
+
 function lojaMemoria() {
   const m = new Map();
   return {

@@ -147,17 +147,18 @@ try {
     await fechar();
   });
 
-  // plantões vindos do app de plantões (S.pl): 10% de imposto já descontado em imp
-  const PL = { url: 'https://claude.ai/artifact/abc123', em: '2026-03-10T10:00:00.000Z', ps: [
-    { id: 'a', d: '2026-02-20', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-03-08', est: false, pago: true, pagoEm: '2026-03-09', conf: true },  // já caiu (antes do saldo de hoje)
-    { id: 'b', d: '2026-02-25', loc: 'Hospital B', b: 1500, imp: 150, prev: '2026-03-05', est: false, pago: false, pagoEm: '', conf: true },  // atrasado
-    { id: 'c', d: '2026-03-02', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-04-01', est: false, pago: false, pagoEm: '', conf: true },
-    { id: 'd', d: '2026-03-03', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-04-01', est: false, pago: false, pagoEm: '', conf: true },
-    { id: 'e', d: '2026-03-20', loc: 'Hospital C', b: 2000, imp: 200, prev: '2026-04-19', est: true, pago: false, pagoEm: '', conf: false },  // a confirmar: fora
+  // plantões anotados no próprio Financeiro (S.plt): 10% de imposto no PJ
+  const PLT = { cfg: { aliqPJ: 10, aliqPF: 0, prazo: 30 }, locs: [], ps: [
+    { id: 'a', data: '2026-02-20', local: 'Hospital A', bruto: 1000, contrato: 'PJ', prev: '2026-03-08', pago: true, pagoEm: '2026-03-09', horas: 12 },  // já caiu (antes do saldo de hoje)
+    { id: 'b', data: '2026-02-25', local: 'Hospital B', bruto: 1500, contrato: 'PJ', prev: '2026-03-05', horas: 12 },  // atrasado
+    { id: 'c', data: '2026-03-02', local: 'Hospital A', bruto: 1000, contrato: 'PJ', prev: '2026-04-01', horas: 12 },
+    { id: 'd', data: '2026-03-03', local: 'Hospital A', bruto: 1000, contrato: 'PJ', prev: '2026-04-01', horas: 12 },
+    { id: 'e', data: '2026-03-20', local: 'Hospital C', bruto: 2000, contrato: 'PJ', conf: false },  // a confirmar: fora
   ] };
+  const plt = () => JSON.parse(JSON.stringify(PLT));
 
   await ok('plantões anotados: entram sem o imposto no mês em que pagam; o cenário só completa', async () => {
-    const { page, erros, fechar } = await abrir(estado({ pl: PL, cenario: { inicio: '2026-04', qtd: 2, valor: 1000, piso: null } }));
+    const { page, erros, fechar } = await abrir(estado({ plt: plt(), cenario: { inicio: '2026-04', qtd: 2, valor: 1000, piso: null } }));
     const r = await page.evaluate(() => ({ mar: plano('2026-03'), abr: plano('2026-04'), mai: plano('2026-05'), marSem: plano('2026-03', true).plant,
       ev: eventosCaixa('2026-04-30').eventos.filter(e => e.plant).map(e => [e.d, Math.round(e.v), !!e.incerto]) }));
     assert.equal(r.mar.plReg, 900 + 1350);              // o que caiu (a) + o atrasado (b), que conta como hoje
@@ -172,37 +173,51 @@ try {
     await fechar();
   });
 
-  await ok('plantões: o que já caiu entra no saldo; o atrasado vira "Cobrar" no Agora', async () => {
-    const pl = JSON.parse(JSON.stringify(PL)); pl.ps[0].pagoEm = '2026-03-10';      // caiu hoje, depois do saldo informado
-    const { page, erros, fechar } = await abrir(estado({ pl, conta: { v: 2500, em: '2026-03-09', caixinhas: [] } }));
-    const r = await page.evaluate(() => ({ saldo: eventosCaixa().saldo, ag: agoraItens().filter(x => /^Cobrar/.test(x.t)).map(x => [x.t, x.v]) }));
+  await ok('plantões: o que já caiu entra no saldo; o atrasado vira "Cobrar" no Agora e leva para "A receber"', async () => {
+    const p = plt(); p.ps[0].pagoEm = '2026-03-10';      // caiu hoje, depois do saldo informado
+    const { page, erros, fechar } = await abrir(estado({ plt: p, conta: { v: 2500, em: '2026-03-09', caixinhas: [] } }));
+    const r = await page.evaluate(() => ({ saldo: eventosCaixa().saldo, ag: agoraItens().filter(x => /^Cobrar/.test(x.t)).map(x => [x.t, x.v, x.attr]) }));
     perto(r.saldo, 2500 + 900, 'saldo com o plantão que caiu');
-    assert.deepEqual(r.ag, [['Cobrar Hospital B', 1500]]);
+    assert.deepEqual(r.ag.map(x => x.slice(0, 2)), [['Cobrar Hospital B', 1500]]);
+    assert.match(r.ag[0][2], /data-plsub="receber"/);
     assert.deepEqual(erros, []);
     await fechar();
   });
 
-  await ok('plantões: o app de plantões manda a lista nova; dados estranhos são ignorados', async () => {
-    const { page, erros, fechar } = await abrir(estado({ pl: PL }));
+  await ok('plantões: dados da versão com o app de fora passam para S.plt, sem duplicar', async () => {
+    const velho = { url: 'https://claude.ai/artifact/abc123', em: '2026-03-10T10:00:00.000Z', ps: [
+      { id: 'a', d: '2026-02-20', loc: 'Hospital A', b: 1000, imp: 100, prev: '2026-03-08', est: false, pago: true, pagoEm: '2026-03-09', conf: true },
+      { id: 'b', d: '2026-02-25', loc: '<b>B</b>', b: 1500, imp: 150, prev: '2026-03-05', est: false, pago: false, pagoEm: '', conf: true },
+      { id: 'c', d: '2026-03-02', loc: 'Hospital A', b: 1000, imp: 0, prev: '2026-04-01', est: true, pago: false, pagoEm: '', conf: true },
+      { id: 'x', d: 'ontem', loc: 'X', b: 1, imp: 0 },
+    ] };
+    const { page, erros, fechar } = await abrir(estado({ pl: velho, plRec: { b: '2026-03-10' }, locais: [
+      { id: 'l1', n: 'Hospital A', url: 'sistema.exemplo.org', user: 'u1', pass: 'p1', notas: 'sala 2' },
+    ] }));
     const r = await page.evaluate(() => {
-      const antes = JSON.stringify(S.pl.ps);
-      recebePlantoes({ tipo: 'plantoes', ps: 'x' }); recebePlantoes('<img src=x>'); recebePlantoes(null);
-      const igual = JSON.stringify(S.pl.ps) === antes;
-      recebePlantoes({ data: { tipo: 'plantoes', v: 1, ps: [{ id: 'b', d: '2026-02-25', loc: '<b>B</b>', b: 1500, imp: 2000, prev: '2026-03-05', pago: true, pagoEm: '2026-03-10', conf: true }, { d: 'ontem' }] } });
-      return { igual, ps: S.pl.ps };
+      const de = (x) => ({ id: x.id, local: x.local, contrato: x.contrato, prev: x.prev, pago: x.pago, pagoEm: x.pagoEm, rec: x.rec });
+      const out = { ps: S.plt.ps.map(de), locs: S.plt.locs.map(l => [l.id, l.nome, l.sis, l.user, l.pass, l.notas, l.status]), velhos: ['pl', 'plRec', 'locais'].filter(k => k in S) };
+      S = normaliza(JSON.parse(JSON.stringify(S)));      // rodar de novo não duplica
+      out.de_novo = [S.plt.ps.length, S.plt.locs.length];
+      UI.tab = 'plantoes'; UI.plSub = 'mes'; UI.plMes = '2026-02'; render();
+      out.html = document.querySelectorAll('#view b b').length;
+      return out;
     });
-    assert.ok(r.igual);
-    assert.equal(r.ps.length, 1);
-    assert.equal(r.ps[0].imp, 1500);                     // imposto nunca passa do bruto
-    assert.equal(r.ps[0].loc, '<b>B</b>');               // guardado como texto; a tela escapa
-    await page.evaluate(() => { UI.tab = 'plantoes'; render(); });
-    assert.equal(await page.locator('#view b').filter({ hasText: '<b>B</b>' }).count(), 0);
+    assert.deepEqual(r.ps, [
+      { id: 'a', local: 'Hospital A', contrato: 'PJ', prev: '2026-03-08', pago: true, pagoEm: '2026-03-09', rec: false },
+      { id: 'b', local: '<b>B</b>', contrato: 'PJ', prev: '2026-03-05', pago: true, pagoEm: '2026-03-10', rec: true },
+      { id: 'c', local: 'Hospital A', contrato: 'Outro', prev: '', pago: false, pagoEm: '', rec: false },
+    ]);
+    assert.deepEqual(r.locs, [['l1', 'Hospital A', 'https://sistema.exemplo.org', 'u1', 'p1', 'sala 2', 'cadastrado']]);
+    assert.deepEqual(r.velhos, []);
+    assert.deepEqual(r.de_novo, [3, 1]);
+    assert.equal(r.html, 0, 'o nome do lugar aparece como texto');
     assert.deepEqual(erros, []);
     await fechar();
   });
 
   await ok('plantões no extrato: pago já marcado é repetido; em aberto vira entrada e conta como recebido', async () => {
-    const { page, erros, fechar } = await abrir(estado({ pl: PL }));
+    const { page, erros, fechar } = await abrir(estado({ plt: plt() }));
     const r = await page.evaluate(() => ({
       pago: plPagoIgual(1000, '2026-03-11'),
       soma: plAbertoIgual(2000, '2026-04-02').map(p => p.id).sort(),
@@ -214,28 +229,67 @@ try {
     assert.deepEqual(r.um, ['b']);
     assert.equal(r.nada, 0);
     // achado no extrato: conta como recebido, sem somar duas vezes no saldo
-    const s = await page.evaluate(() => { S.plRec.b = '2026-03-10'; S.entr.push({ id: 'x', d: '2026-03-10', v: 1500, t: 'TED Hospital B', ext: 'e1' });
+    const s = await page.evaluate(() => { Object.assign(S.plt.ps.find(p => p.id === 'b'), { pago: true, pagoEm: '2026-03-10', rec: true });
+      S.entr.push({ id: 'x', d: '2026-03-10', v: 1500, t: 'TED Hospital B', ext: 'e1' });
       return { saldo: eventosCaixa().saldo, atr: plAtrasados().length }; });
     perto(s.saldo, 2500, 'saldo: o extrato tem data de hoje, igual à do saldo informado');
     assert.equal(s.atr, 0);
     assert.deepEqual(erros, []);
     await fechar();
   });
-  await ok('locais de plantão: endereço do sistema seguro, campos limpos, aba sem o app de plantões', async () => {
-    const { page, erros, fechar } = await abrir(estado({ pl: PL, locais: [
-      { id: 'l1', n: ' Hospital A ', url: 'sistema.exemplo.org/login', user: 'u1', pass: 'p1' },
-      { id: 'l2', n: 'Hospital B', url: 'javascript:alert(1)' },
-      { id: 'l3', n: '' },
-    ] }));
-    const r = await page.evaluate(() => {
-      UI.tab = 'plantoes'; UI.plSub = 'locais'; render();
-      return { L: S.locais.map(l => [l.n, l.url]), links: [...document.querySelectorAll('.loc a')].map(a => a.getAttribute('href')),
-        senha: document.querySelector('.loc').innerText.includes('p1'), sugest: [...document.querySelectorAll('.chip[data-act="loc-novo"]')].map(c => c.dataset.v) };
-    });
-    assert.deepEqual(r.L, [['Hospital A', 'https://sistema.exemplo.org/login'], ['Hospital B', '']]);
-    assert.deepEqual(r.links, ['https://sistema.exemplo.org/login']);
-    assert.equal(r.senha, false, 'a senha começa escondida');
-    assert.ok(!r.sugest.includes('Hospital A'), 'local com informações não aparece nas sugestões');
+
+  await ok('plantões: anotar pelo formulário, marcar "Recebi", confirmar o que estava em dúvida', async () => {
+    const { page, erros, fechar } = await abrir(estado({ plt: plt() }));
+    await page.evaluate(() => { UI.tab = 'plantoes'; UI.plSub = 'mes'; render(); });
+    await page.click('[data-act="pl-novo"]');
+    await page.fill('[data-pf="data"]', '2026-03-14');
+    await page.fill('[data-pf="local"]', 'Hospital A');
+    await page.dispatchEvent('[data-pf="local"]', 'change');          // repete valor e contrato do último plantão de lá
+    const auto = await page.evaluate(() => [UI.pf.bruto, UI.pf.contrato, UI.pf.horas]);
+    assert.deepEqual(auto, ['1000,00', 'PJ', '12']);
+    await page.fill('[data-pf="bruto"]', '1.200,00');
+    assert.match(await page.textContent('#pf-out'), /1\.080,00/);       // 1.200 − 10%
+    await page.click('[data-act="pf-salvar"]');
+    const novo = await page.evaluate(() => S.plt.ps.filter(p => p.data === '2026-03-14').map(p => [p.local, p.bruto, p.contrato, p.prev, p.conf]));
+    assert.deepEqual(novo, [['Hospital A', 1200, 'PJ', '', true]]);
+    await page.evaluate(() => { UI.plSub = 'receber'; render(); });
+    await page.click('[data-act="pl-recebi"][data-v="b"]');
+    await page.click('[data-act="pl-conf"][data-v="e"]');
+    const fim = await page.evaluate(() => ({ b: S.plt.ps.find(p => p.id === 'b'), e: S.plt.ps.find(p => p.id === 'e').conf }));
+    assert.equal(fim.b.pago, true);
+    assert.equal(fim.b.pagoEm, '2026-03-10');
+    assert.equal(fim.b.rec, false);
+    assert.equal(fim.e, true);
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
+
+  await ok('locais de plantão: ficha com login escondido, só links seguros, sugestões dos plantões sem ficha', async () => {
+    const p = plt(); p.locs = [
+      { id: 'l1', nome: 'Hospital A', status: 'cadastrado', sis: 'sistema.exemplo.org/login', user: 'u1', pass: 'p1', contato: 'Escala (11) 91234-5678',
+        vagas: [{ setor: 'Pronto-socorro', turno: 'noite', horas: 12, valor: 1300 }], perg: [{ t: 'Tem outro médico?', ok: false }] },
+      { id: 'l2', nome: 'Hospital Z', status: 'avaliar', sis: 'javascript:alert(1)', mapa: 'javascript:alert(2)' },
+    ];
+    const { page, erros, fechar } = await abrir(estado({ plt: p }));
+    await page.evaluate(() => { UI.tab = 'plantoes'; UI.plSub = 'locais'; render(); });
+    const lista = await page.evaluate(() => ({ sugest: [...document.querySelectorAll('.chip[data-act="loc-novo"]')].map(c => c.dataset.v),
+      fichas: [...document.querySelectorAll('[data-act="loc-ver"]')].map(b => b.dataset.v) }));
+    assert.deepEqual(lista.fichas, ['l1', 'l2']);
+    assert.deepEqual(lista.sugest.sort(), ['Hospital B', 'Hospital C']);
+    await page.click('[data-act="loc-ver"][data-v="l1"]');
+    const ficha = await page.evaluate(() => ({ links: [...document.querySelectorAll('#sheet a')].map(a => a.getAttribute('href')),
+      senha: document.getElementById('sheet').innerText.includes('p1') }));
+    assert.deepEqual(ficha.links.sort(), ['https://sistema.exemplo.org/login', 'https://wa.me/5511912345678', 'tel:+5511912345678']);
+    assert.equal(ficha.senha, false, 'a senha começa escondida');
+    await page.click('[data-act="loc-senha"]');
+    assert.ok((await page.innerText('#sheet')).includes('p1'));
+    await page.click('[data-act="perg-tg"]');
+    assert.equal(await page.evaluate(() => S.plt.locs[0].perg[0].ok), true);
+    await page.click('[data-act="pl-vaga"]');                       // lançar plantão da vaga: lugar, horas e valor já vêm
+    assert.deepEqual(await page.evaluate(() => [UI.pf.local, UI.pf.bruto, UI.pf.horas, UI.pf.tipo]), ['Hospital A', '1300,00', '12', 'psa']);
+    await page.click('[data-act="fechar"]');
+    await page.click('[data-act="loc-ver"][data-v="l2"]');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#sheet a')].map(a => a.getAttribute('href'))), []);
     assert.deepEqual(erros, []);
     await fechar();
   });
