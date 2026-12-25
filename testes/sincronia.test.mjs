@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { criar } from '../netlify/functions/sync.mjs';
 
 const ctx = { crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, console };
 ctx.globalThis = ctx; vm.createContext(ctx);
@@ -50,35 +49,4 @@ test('mesclar: registro com hora da mudança (t) fica com o mais novo; sem t, o 
   const m = JSON.parse(JSON.stringify(S.mesclar(local, remoto)));
   assert.deepEqual(m.plt.ps.map(p => p.horas), [12, 6]);
   assert.equal(m.lanc[0].v, 1);
-});
-
-function lojaMemoria() {
-  const m = new Map();
-  return {
-    async getWithMetadata(k) { const r = m.get(k); return r ? { data: r.data, metadata: r.metadata } : null; },
-    async getMetadata(k) { const r = m.get(k); return r ? { metadata: r.metadata } : null; },
-    async set(k, data, o) { m.set(k, { data, metadata: (o && o.metadata) || {} }); },
-    async delete(k) { m.delete(k); },
-  };
-}
-const pedido = (metodo, id, k, cab, corpo) => new Request(`https://x/api/sync?id=${id}&k=${k}`, { method: metodo, headers: cab || {}, body: corpo });
-
-test('servidor: versão, token de escrita, conflito e comprovantes', async () => {
-  const h = criar(lojaMemoria()), id = 'a'.repeat(64), tok = 'b'.repeat(64), outro = 'c'.repeat(64);
-  assert.equal((await h(pedido('GET', id, 'estado'))).status, 404);
-  assert.equal((await h(pedido('PUT', id, 'c-x1', { 'X-Token': tok }, 'zz'))).status, 409, 'comprovante antes do estado');
-  let r = await h(pedido('PUT', id, 'estado', { 'X-Token': tok, 'X-Base': '0' }, 'um'));
-  assert.equal(r.status, 204); assert.equal(r.headers.get('X-Versao'), '1');
-  r = await h(pedido('GET', id, 'estado'));
-  assert.equal(await r.text(), 'um'); assert.equal(r.headers.get('X-Versao'), '1');
-  assert.equal((await h(pedido('PUT', id, 'estado', { 'X-Token': tok, 'X-Base': '0' }, 'dois'))).status, 409, 'base velha');
-  assert.equal((await h(pedido('PUT', id, 'estado', { 'X-Token': outro, 'X-Base': '1' }, 'dois'))).status, 403, 'token de outra pessoa');
-  assert.equal((await h(pedido('PUT', id, 'estado', { 'X-Token': tok, 'X-Base': '1' }, 'dois'))).status, 204);
-  assert.equal((await h(pedido('PUT', id, 'c-x1', { 'X-Token': tok }, 'arquivo'))).status, 204);
-  assert.equal(await (await h(pedido('GET', id, 'c-x1'))).text(), 'arquivo');
-  assert.equal((await h(pedido('DELETE', id, 'c-x1', { 'X-Token': outro }))).status, 403);
-  assert.equal((await h(pedido('DELETE', id, 'c-x1', { 'X-Token': tok }))).status, 204);
-  assert.equal((await h(pedido('GET', id, 'c-x1'))).status, 404);
-  assert.equal((await h(pedido('GET', 'xyz', 'estado'))).status, 400);
-  assert.equal((await h(pedido('GET', id, '../etc'))).status, 400);
 });

@@ -61,18 +61,28 @@ dinheiro não sobra para a reserva.
   do banco. Backup de todos em .zip.
 - **Privado:** cadeado com PIN, modo discreto (o 👁 esconde os valores), fora do Google.
 
-- **Celular e computador:** Ajustes › “Usar no celular e no computador” › Ligar. Aparece um
-  link/QR e um código; abra no outro aparelho e pronto, os dois ficam iguais (inclusive
-  comprovantes). Tudo é **criptografado no aparelho** com o código (`app/sincronia.js`);
-  a função `netlify/functions/sync.mjs` guarda só bytes cifrados no Netlify Blobs.
+- **Cofre (celular, computador e Claude):** Ajustes › “Conectar ao meu cofre” › cole o
+  link de conexão. Todos os aparelhos ficam iguais. O cofre é a função
+  `netlify/functions/cofre.mjs` (Netlify Blobs, com as últimas 40 versões). Só entra quem
+  tem o código: o servidor guarda apenas o hash do token (`COFRE_TOKEN_SHA256`). Logins e
+  senhas dos locais de plantão vão **cifrados no aparelho** com o código
+  (`app/sincronia.js`); comprovantes também. O resto fica legível no cofre, para o
+  conector do Claude poder ler.
+- **Conector do Claude:** `netlify/functions/mcp.mjs`, em `/mcp/<segredo>` (o servidor
+  guarda só o hash, `MCP_SEGREDO_SHA256`). Ferramentas: resumo, ler dados, lançar gasto,
+  entrada e plantão, marcar conta paga e plantão recebido, alterar dados, histórico e
+  voltar versão. Nunca mostra nem muda logins e senhas. Funções puras em
+  `netlify/lib/ferramentas.mjs`; testes em `testes/cofre.test.mjs` e
+  `testes/cofre.browser.mjs`.
 - **Editar em tabela:** Mês › “✎ Editar tudo em tabela” (ou Ajustes): contas, cartão,
   entradas e gastos em linhas, como na planilha; muda na hora. No computador a tela fica
   larga, em duas colunas.
 
 ## Dados
 
-Ficam só no aparelho (localStorage). **Nenhum dado pessoal está no código**: o site é
-público, então os dados entram por importação.
+Ficam no aparelho (localStorage) e, se ele estiver conectado, no cofre. **Nenhum dado
+pessoal está no código**: o site é público, então os dados entram pelo cofre ou por
+importação.
 
 - **Importar:** na primeira tela, “Importar meus dados” (arquivo `.json`), ou abrir o
   link `…/#importar=…`. A parte depois do `#` não é enviada ao servidor, e o app limpa
@@ -82,22 +92,28 @@ público, então os dados entram por importação.
 - Se a versão anterior do app estiver no mesmo endereço, os lançamentos reais dela
   (não os de exemplo) são aproveitados.
 
-## Publicar no Netlify
+## Publicar
 
 O app é estático; não tem build.
 
-- **Pelo GitHub (atualiza sozinho a cada push):** no Netlify, *Site configuration ›
-  Build & deploy › Link repository*, escolha este repositório e o branch `main`. O
-  `netlify.toml` já diz para publicar a pasta `app/` (sem build).
-- **Arrastando:** em *Deploys*, arraste a pasta `app` inteira. *Assim a sincronização
-  não funciona* (a função só é publicada pelo GitHub).
+- **Telas: GitHub Pages**, branch `gh-pages` (`https://<usuário>.github.io/Finan-as/`).
+  Depois do push na `main`, rode `ferramentas/publicar-pages.sh`. Não ficam no Netlify
+  porque o plano grátis põe um selo fixo em cima da barra de abas.
+- **Cofre e conector: Netlify** (`netlify.toml` + `netlify/functions/`). Variáveis do
+  site: `COFRE_TOKEN_SHA256`, `MCP_SEGREDO_SHA256` (só hashes, nunca o código ou o
+  segredo) e `ORIGENS_APP` (o endereço do GitHub Pages, que pode chamar o cofre).
+- O link de conexão diz onde está o cofre: `…/#sync=<código>&cofre=<site do Netlify>`.
+- Todo site em `<usuário>.github.io` divide o mesmo localStorage. Não publique ali outro
+  site que carregue scripts de terceiros.
 
 ## Pastas
 
-- `app/` — o site (é só isso que vai para o Netlify).
+- `app/` — o site (é o que vai para o GitHub Pages).
+- `netlify/` — o cofre e o conector do Claude.
 - `testes/` — testes do leitor de extratos, com extratos sintéticos de vários bancos.
 
 Este repositório é público: nunca coloque aqui o backup `.json` do app nem extratos
 reais (o `.gitignore` já ignora arquivos `.json`).
 
-O arquivo `app/_headers` faz o `index.html` e o `sw.js` nunca ficarem presos em cache.
+O arquivo `app/_headers` (só no Netlify) faz o `index.html` e o `sw.js` nunca ficarem
+presos em cache. No GitHub Pages o cache dura até 10 minutos.

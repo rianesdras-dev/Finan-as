@@ -1704,7 +1704,7 @@ function vBoasVindas(){
     <div style="font-weight:600;margin-bottom:4px">Já tem seus dados num arquivo?</div>
     <div class="small mut2" style="margin-bottom:12px">Se você recebeu o arquivo <b>.json</b> (ou um link de importação), é só abrir aqui. Fica tudo só neste aparelho.</div>
     <button class="btn pri blk" data-act="importar">Importar meus dados</button>
-    <button class="btn blk" data-act="sync" style="margin-top:8px">Já uso em outro aparelho</button>
+    <button class="btn blk${window.claude && window.claude.use ? '' : ' pri'}" data-act="sync" style="margin-top:8px">Conectar ao meu cofre</button>
     <button class="btn blk ghost" data-act="zero" style="margin-top:4px">Começar do zero</button>
     ${temV1?`<div class="tiny mut" style="margin-top:10px">Achei ${temV1} lançamento${temV1>1?'s':''} da versão antiga do app. Eles continuam aqui.</div>`:''}
   </div>`;
@@ -3411,10 +3411,32 @@ function gerarAgenda(){
   toast('Abra o arquivo baixado e adicione ao calendário 📅');
 }
 
-/* ══════════════════ usar em mais de um aparelho ══════════════════
-   sincronia.js cifra tudo aqui; a função /api/sync guarda só bytes
-   cifrados. O código fica neste aparelho (financeiro-sync), fora do backup. */
-const KEY_SYNC = 'financeiro-sync', URL_SYNC = 'api/sync';
+/* ══════════════════ cofre: celular, computador e o Claude ══════════════════
+   O estado vai para o cofre (netlify/functions/cofre.mjs), que o conector do Claude também lê.
+   Do código (sincronia.js) saem o token de acesso e a chave que cifra AQUI os logins e senhas
+   dos locais e os comprovantes: esses o servidor e o Claude não leem.
+   O código fica neste aparelho (financeiro-sync), fora do backup. */
+const KEY_SYNC = 'financeiro-sync', ENC_LOGIN = 'enc1:';
+// o app pode estar num endereço e o cofre noutro: o link de conexão diz qual (…#sync=CÓDIGO&cofre=<site do Netlify>)
+const cofreDe = texto => { const m = String(texto||'').match(/[#&?]cofre=([a-z0-9-]{1,63})(?![a-z0-9-])/i); return m ? m[1].toLowerCase() : ''; };
+const urlCofre = k => { const i = syncInfo(), c = i && i.cofre; return (c ? `https://${c}.netlify.app/` : '') + 'api/cofre?k=' + k; };
+const b64de = b => { let s = ''; for(let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64para = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function fecharLogins(estado){
+  const c = JSON.parse(JSON.stringify(estado));
+  for(const l of (c.plt && c.plt.locs) || [])
+    for(const k of ['user','pass'])
+      if(l[k] && !String(l[k]).startsWith(ENC_LOGIN)) l[k] = ENC_LOGIN + b64de(await Sincronia.cifrar(SY.chave, String(l[k])));
+  return c;
+}
+async function abrirLogins(estado){
+  for(const l of (estado && estado.plt && estado.plt.locs) || [])
+    for(const k of ['user','pass'])
+      if(typeof l[k] === 'string' && l[k].startsWith(ENC_LOGIN)){
+        try{ l[k] = new TextDecoder().decode(await Sincronia.decifrar(SY.chave, b64para(l[k].slice(ENC_LOGIN.length)))); }catch(_){ l[k] = ''; }
+      }
+  return estado;
+}
 let SY = null, syncRodando = null, syncDeNovo = false, syncT = null;
 const syncInfo = () => { try{ return JSON.parse(localStorage.getItem(KEY_SYNC)) || null; }catch(_){ return null; } };
 const syncGuardar = i => { try{ if(i) localStorage.setItem(KEY_SYNC, JSON.stringify(i)); else localStorage.removeItem(KEY_SYNC); }catch(_){} };
@@ -3424,19 +3446,20 @@ async function syncPreparar(){
   if(!SY || SY.codigo !== i.codigo) SY = Object.assign({codigo:i.codigo}, await Sincronia.derivar(i.codigo));
   return true;
 }
+const erroCofre = st => new Error(st === 403 ? 'Esse código não abre o cofre.' : 'O cofre respondeu ' + st);
 async function syncBaixar(){
-  const r = await fetch(`${URL_SYNC}?id=${SY.id}&k=estado`, {cache:'no-store'});
+  const r = await fetch(urlCofre('estado'), {cache:'no-store', headers:{'X-Token':SY.token}});
   if(r.status === 404) return null;
-  if(!r.ok) throw new Error('A nuvem respondeu ' + r.status);
+  if(!r.ok) throw erroCofre(r.status);
   const versao = +r.headers.get('X-Versao') || 0;
-  const estado = JSON.parse(new TextDecoder().decode(await Sincronia.decifrar(SY.chave, await r.arrayBuffer())));
+  const estado = await abrirLogins(JSON.parse(await r.text()));
   return {versao, estado};
 }
 async function syncEnviar(base){
-  const corpo = await Sincronia.cifrar(SY.chave, JSON.stringify(S));
-  const r = await fetch(`${URL_SYNC}?id=${SY.id}&k=estado`, {method:'PUT', body:corpo, headers:{'X-Token':SY.token, 'X-Base':String(base)}});
+  const corpo = JSON.stringify(await fecharLogins(S));
+  const r = await fetch(urlCofre('estado'), {method:'PUT', body:corpo, headers:{'X-Token':SY.token, 'X-Base':String(base), 'Content-Type':'application/json'}});
   if(r.status === 409) return {conflito:true};
-  if(!r.ok) throw new Error('A nuvem respondeu ' + r.status);
+  if(!r.ok) throw erroCofre(r.status);
   return {versao: +r.headers.get('X-Versao') || base + 1};
 }
 // grava o estado que veio da nuvem sem marcar como “mudou aqui”
@@ -3496,7 +3519,7 @@ async function syncComprovantes(){
       const reg = new TextEncoder().encode(JSON.stringify(o.registro)), arq = new Uint8Array(await o.blob.arrayBuffer());
       const pacote = new Uint8Array(4 + reg.length + arq.length);
       new DataView(pacote.buffer).setUint32(0, reg.length); pacote.set(reg, 4); pacote.set(arq, 4 + reg.length);
-      const res = await fetch(`${URL_SYNC}?id=${SY.id}&k=c-${r.id}`, {method:'PUT', body: await Sincronia.cifrar(SY.chave, pacote), headers:{'X-Token':SY.token}});
+      const res = await fetch(urlCofre('c-' + r.id), {method:'PUT', body: await Sincronia.cifrar(SY.chave, pacote), headers:{'X-Token':SY.token}});
       if(!res.ok) throw new Error('Não deu pra enviar um comprovante (' + res.status + ')');
       S.compSync[r.id] = 1; mudou = true;
     }
@@ -3504,7 +3527,7 @@ async function syncComprovantes(){
   for(const [id, v] of Object.entries(S.compSync)){
     if(v === 0 && !aqui.has(id)) continue;
     if(v === 1 && !aqui.has(id)){
-      const res = await fetch(`${URL_SYNC}?id=${SY.id}&k=c-${id}`, {cache:'no-store'});
+      const res = await fetch(urlCofre('c-' + id), {cache:'no-store', headers:{'X-Token':SY.token}});
       if(!res.ok) continue;
       const b = await Sincronia.decifrar(SY.chave, await res.arrayBuffer());
       const n = new DataView(b.buffer, b.byteOffset).getUint32(0);
@@ -3517,9 +3540,9 @@ async function syncComprovantes(){
 async function apagarCompNuvem(id){
   if(window.NuvemClaude && NuvemClaude.ativo){ NuvemClaude.compApagado(id); return; }
   S.compSync = S.compSync || {}; S.compSync[id] = 0; save();
-  if(syncLigado() && await syncPreparar()) fetch(`${URL_SYNC}?id=${SY.id}&k=c-${id}`, {method:'DELETE', headers:{'X-Token':SY.token}}).catch(()=>{});
+  if(syncLigado() && await syncPreparar()) fetch(urlCofre('c-' + id), {method:'DELETE', headers:{'X-Token':SY.token}}).catch(()=>{});
 }
-const linkSync = c => location.origin + location.pathname.replace(/index\.html$/,'') + '#sync=' + c;
+const linkSync = c => { const i = syncInfo(); return location.origin + location.pathname.replace(/index\.html$/,'') + '#sync=' + c + (i && i.cofre ? '&cofre=' + i.cofre : ''); };
 async function ligarSync(){
   const codigo = Sincronia.novoCodigo();
   syncGuardar({codigo, versao:0, sujo:true});
@@ -3532,21 +3555,24 @@ async function conectarSync(texto){
   const codigo = window.Sincronia && Sincronia.normalizar(texto);
   if(!codigo){ UI.syncMsg = 'Esse código não parece certo. São 20 letras e números (ex.: K7Q2M-9XPDA-4TRWZ-H3NBE).'; renderSheet(); return; }
   UI.syncMsg = 'Procurando seus dados…'; renderSheet();
-  const antes = syncInfo();
+  const antes = syncInfo(), cofre = cofreDe(texto) || (antes && antes.cofre) || '';
+  // fora do Netlify não há cofre no mesmo endereço: precisa do link inteiro (…&cofre=…)
+  if(!cofre && !/\.netlify\.app$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)){
+    UI.syncMsg = 'Cole o link de conexão inteiro (ele termina com "cofre=…"), não só o código.'; renderSheet(); return; }
   try{
-    syncGuardar({codigo, versao:0, sujo:false}); SY = null; await syncPreparar();
+    syncGuardar({codigo, cofre, versao:0, sujo:false}); SY = null; await syncPreparar();
     const remoto = await syncBaixar();
-    if(!remoto){ syncGuardar(antes); UI.syncMsg = 'Não achei dados com esse código. Confira no outro aparelho (Ajustes › Celular e computador).'; renderSheet(); return; }
+    if(!remoto){ syncGuardar(antes); UI.syncMsg = 'O cofre ainda está vazio.'; renderSheet(); return; }
     const vazioAqui = S.novo || S.itens.filter(i=>i.tipo!=='mae').length === 0;
-    if(vazioAqui){ syncGuardar({codigo, versao:remoto.versao, sujo:false}); aplicarRemoto(remoto.estado); UI.syncMsg = ''; fechar(); render();
+    if(vazioAqui){ syncGuardar({codigo, cofre, versao:remoto.versao, sujo:false}); aplicarRemoto(remoto.estado); UI.syncMsg = ''; fechar(); render();
       toast('Pronto! Mesmos dados do outro aparelho ✓'); sincronizar(); return; }
-    UI.syncEscolha = {codigo, remoto}; UI.syncMsg = ''; renderSheet();
+    UI.syncEscolha = {codigo, cofre, remoto}; UI.syncMsg = ''; renderSheet();
   }catch(e){ syncGuardar(antes); UI.syncMsg = (e && e.message) || 'Sem conexão. Tente de novo.'; renderSheet(); }
 }
 function escolherSync(modo){
   const E = UI.syncEscolha; if(!E) return;
-  if(modo === 'nuvem'){ syncGuardar({codigo:E.codigo, versao:E.remoto.versao, sujo:false}); aplicarRemoto(E.remoto.estado); }
-  else { S = normaliza(Sincronia.mesclar(S, E.remoto.estado)); syncGuardar({codigo:E.codigo, versao:E.remoto.versao, sujo:true}); save(); }
+  if(modo === 'nuvem'){ syncGuardar({codigo:E.codigo, cofre:E.cofre, versao:E.remoto.versao, sujo:false}); aplicarRemoto(E.remoto.estado); }
+  else { S = normaliza(Sincronia.mesclar(S, E.remoto.estado)); syncGuardar({codigo:E.codigo, cofre:E.cofre, versao:E.remoto.versao, sujo:true}); save(); }
   UI.syncEscolha = null; fechar(); render(); sincronizar();
   toast(modo === 'nuvem' ? 'Pronto! Mesmos dados do outro aparelho ✓' : 'Juntei os dois ✓');
 }
@@ -3560,7 +3586,7 @@ const quando = iso => { if(!iso) return 'nunca'; const s = (Date.now() - new Dat
   return s < 60 ? 'agora há pouco' : s < 3600 ? 'há ' + Math.round(s/60) + ' min' : s < 86400 ? 'há ' + Math.round(s/3600) + ' h' : 'em ' + ddmm(iso.slice(0,10)); };
 function shSync(){
   const i = syncInfo();
-  const hd = `<div class="sh-hd"><h2>Celular e computador</h2><button class="x" data-act="fechar">fechar</button></div>`;
+  const hd = `<div class="sh-hd"><h2>Cofre</h2><button class="x" data-act="fechar">fechar</button></div>`;
   const msg = UI.syncMsg ? `<div class="nota" style="margin:10px 0">${esc(UI.syncMsg)}</div>` : '';
   if(window.NuvemClaude && NuvemClaude.ativo) return hd + `<div class="nota">${esc(NuvemClaude.texto())}</div>
     <div class="small mut2" style="margin-top:10px">Aberto pelo Claude, o app guarda tudo na sua conta: abra a mesma página no celular ou no computador (claude.ai, com o seu login) e os dados aparecem iguais, inclusive os comprovantes. Só você tem acesso.</div>
@@ -3571,12 +3597,11 @@ function shSync(){
     <button class="btn pri blk" data-act="sync-escolha" data-v="nuvem" style="min-height:52px">Usar os da nuvem (substitui os daqui)</button>
     <button class="btn blk" data-act="sync-escolha" data-v="juntar" style="margin-top:8px">Juntar os dois</button>`;
   if(!i) return hd + `
-    <div class="small mut2" style="margin-bottom:14px">Seus dados ficam guardados na nuvem <b>criptografados com um código que só você tem</b>. Nem o servidor consegue ler. Em qualquer aparelho com o código, tudo aparece igual, inclusive os comprovantes.</div>
-    <button class="btn pri blk" data-act="sync-ligar" style="min-height:52px">Ligar neste aparelho</button>
+    <div class="small mut2" style="margin-bottom:14px">Seus dados ficam no <b>seu cofre</b>. Com o link de conexão, este aparelho pega tudo de lá e passa a funcionar mesmo sem internet. Quando a internet volta, ele manda e recebe as mudanças, inclusive as que o Claude fizer.</div>
     ${msg}
-    <div class="lbl" style="margin:20px 0 6px">já ligou em outro aparelho?</div>
-    <input class="inp" id="sync-cod" placeholder="cole o código ou o link" autocomplete="off" autocapitalize="characters" value="${esc(UI.syncCod||'')}">
-    <button class="btn blk" data-act="sync-conectar" style="margin-top:8px">Conectar</button>`;
+    <input class="inp" id="sync-cod" placeholder="cole o link ou o código" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(UI.syncCod||'')}">
+    <button class="btn blk" data-act="sync-colar" style="margin-top:8px">Colar</button>
+    <button class="btn pri blk" data-act="sync-conectar" style="margin-top:8px;min-height:52px">Conectar ao cofre</button>`;
   return hd + `
     <div class="small" style="margin-bottom:6px">${i.erro ? `<span class="warn">⚠ ${esc(i.erro)}</span>` : i.sujo ? 'Enviando mudanças…' : '✓ Sincronizado ' + quando(i.em)}</div>
     ${msg}
@@ -3586,7 +3611,7 @@ function shSync(){
       <div class="num" style="font-size:20px;margin-top:10px;letter-spacing:.06em">${esc(i.codigo)}</div>
       <div class="btns" style="margin-top:10px"><button class="btn sm" data-act="sync-copiar" data-v="link">Copiar link</button><button class="btn sm" data-act="sync-copiar" data-v="codigo">Copiar código</button></div>
     </div>
-    <div class="small mut2">Guarde o código num lugar seguro (ex.: gerenciador de senhas). Quem tiver o código vê seus dados; sem ele, não dá pra recuperar a nuvem — mas os dados deste aparelho continuam aqui.</div>
+    <div class="small mut2">Guarde o código num lugar seguro (ex.: gerenciador de senhas). Quem tiver o código vê seus dados. Logins, senhas e comprovantes vão cifrados com ele: nem o servidor nem o Claude leem.</div>
     <button class="btn blk" data-act="sync-agora" style="margin-top:12px">Sincronizar agora</button>
     <button class="btn ghost blk dng" data-act="sync-desligar" style="margin-top:6px">${UI.conf==='sync-off'?'Toque de novo para desligar':'Desligar neste aparelho'}</button>`;
 }
@@ -3710,7 +3735,7 @@ function shAjustes(){
   </div>
   <div class="tiny mut" style="margin:-4px 0 18px">O prazo vale para o plantão sem data para receber, num lugar onde nenhum outro tinha data. Km e litro servem para a conta do transporte.</div>
   <div class="lbl" style="margin:0 0 8px">celular e computador</div>
-  ${window.NuvemClaude && NuvemClaude.ativo ? `<button class="btn blk" data-act="sync">${esc(NuvemClaude.texto())}</button>` : (()=>{ const i = syncInfo(); return `<button class="btn blk${i?'':' pri'}" data-act="sync">${i ? (i.erro ? '⚠ Sincronização com problema' : '✓ Sincronizado ' + quando(i.em)) : 'Usar no celular e no computador'}</button>`; })()}
+  ${window.NuvemClaude && NuvemClaude.ativo ? `<button class="btn blk" data-act="sync">${esc(NuvemClaude.texto())}</button>` : (()=>{ const i = syncInfo(); return `<button class="btn blk${i?'':' pri'}" data-act="sync">${i ? (i.erro ? '⚠ Sincronização com problema' : '✓ Sincronizado ' + quando(i.em)) : 'Conectar ao meu cofre'}</button>`; })()}
   <button class="btn blk" data-act="tabela" style="margin-top:8px">✎ Editar tudo em tabela</button>
   <div class="lbl" style="margin:18px 0 8px">privacidade</div>
   <div style="display:flex;flex-direction:column;gap:8px">
@@ -4083,6 +4108,9 @@ document.addEventListener('click', e => {
     case 'sync-ligar': ligarSync(); break;
     case 'sync-conectar': { const t = document.getElementById('sync-cod'); UI.syncCod = t ? t.value : ''; conectarSync(UI.syncCod); break; }
     case 'sync-escolha': escolherSync(v); break;
+    case 'sync-colar': (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject())
+      .then(t=>{ UI.syncCod = (t||'').trim(); renderSheet(); if(window.Sincronia && Sincronia.normalizar(UI.syncCod)) conectarSync(UI.syncCod); })
+      .catch(()=>toast('Não deu para colar: toque e segure no campo e escolha Colar')); break;
     case 'sync-agora': UI.syncMsg = 'Sincronizando…'; renderSheet(); sincronizar().then(()=>{ UI.syncMsg = ''; renderSheet(); }); break;
     case 'sync-copiar': { const i = syncInfo(); if(!i) break; const txt = v==='link' ? linkSync(i.codigo) : i.codigo;
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(()=>toast(v==='link'?'Link copiado ✓ Mande pra você mesmo':'Código copiado ✓'))
@@ -4214,7 +4242,7 @@ if(temPin()) travar();
 importarHash();
 pegarCompartilhados();
 if(/[#&]sync=/.test(location.hash)){
-  UI.syncCod = decodeURIComponent(location.hash.split('sync=')[1] || '');
+  UI.syncCod = decodeURIComponent(location.hash);      // #sync=CÓDIGO&cofre=<site>: o código e onde fica o cofre
   history.replaceState(null, '', location.pathname + location.search);
   UI.syncMsg = ''; UI.syncEscolha = null; abrir('sync'); conectarSync(UI.syncCod);
 } else if(syncLigado()) sincronizar();

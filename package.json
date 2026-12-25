@@ -1,7 +1,13 @@
 {
   "name": "financeiro",
   "private": true,
-  "description": "App pessoal de finanças. O site é app/; a sincronização entre aparelhos é netlify/functions/sync.mjs.",
-  "scripts": { "test": "node --test testes/" },
-  "dependencies": { "@netlify/blobs": "^8.2.0" }
+  "description": "App pessoal de finanças. O site é app/; o cofre é netlify/functions/cofre.mjs e o conector do Claude é netlify/functions/mcp.mjs.",
+  "scripts": {
+    "test": "node --test testes/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@netlify/blobs": "^10.7.13",
+    "zod": "^3.25.76"
+  }
 }
