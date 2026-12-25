@@ -110,3 +110,16 @@ test('horário de início do plantão: só HH:MM válido', () => {
   assert.equal(P.normPl({ data: '2026-12-01', hi: '24:00' }).hi, '');
   assert.equal(P.normPl({ data: '2026-12-01', hi: '<b>' }).hi, '');
 });
+
+test('dias bloqueados: guarda, ordena, corrige período invertido e acha o bloqueio do dia', () => {
+  const n = P.norm({ ps: [], locs: [], bloq: [
+    { id: 'b2', de: '2027-02-03', ate: '2027-02-01', motivo: 'Viagem' },
+    { id: 'b1', data: '2027-01-08' },
+    { id: 'ruim', de: '2027-02-30' },
+  ] });
+  assert.deepEqual(J(n.bloq.map(b => [b.id, b.de, b.ate])), [['b1', '2027-01-08', '2027-01-08'], ['b2', '2027-02-01', '2027-02-03']]);
+  assert.equal(P.bloqDe(n.bloq, '2027-02-02').motivo, 'Viagem');
+  assert.equal(P.bloqDe(n.bloq, '2027-02-04'), null);
+  assert.equal(P.bloqDias(n.bloq[1]), 3);
+  assert.deepEqual(J(P.norm({}).bloq), []);
+});

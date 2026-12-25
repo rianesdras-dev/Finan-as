@@ -1,6 +1,6 @@
 /* Financeiro — funciona sem internet. Arquivos do app: rede primeiro, cópia
    guardada se estiver offline. Fontes do Google: cópia guardada primeiro. */
-const CACHE = 'financeiro-v23';
+const CACHE = 'financeiro-v24';
 const CORE = ['./', 'index.html', 'extrato.js', 'conferencia.js', 'comprovantes.js', 'agenda.js', 'premissas.js', 'caixa.js', 'plantoes.js', 'sincronia.js', 'nuvem-claude.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
