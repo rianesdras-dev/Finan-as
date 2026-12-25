@@ -490,6 +490,13 @@ details.locdesc{margin-top:0;border-top:0;padding-top:0}
 .hrow .num{font-size:19px}
 .plr.fx{box-shadow:inset 4px 0 0 var(--pc)}
 .cc.lc{background:var(--pc);color:var(--pc-on)} .cc.tent.lc{border-color:var(--pc)} .cc.tent.lc b{color:var(--text)}
+/* dias bloqueados */
+.cd.bq{background:repeating-linear-gradient(135deg,var(--warn-bg) 0 6px,var(--surface) 6px 12px);border-color:color-mix(in srgb,var(--warn-fill) 40%,transparent)}
+.cd.bq.hj{border-color:var(--acc)}
+.cd .bqi{display:block;color:var(--warn);font-size:10px;font-weight:700;line-height:1.1;padding:0 2px;letter-spacing:.02em}
+.dot.bqd{background:repeating-linear-gradient(135deg,var(--warn-fill) 0 2px,var(--warn-bg) 2px 4px)}
+.plm .tx>.bqt{color:var(--warn);font-weight:600}
+.bqr .tx>span.bqp{color:var(--warn);font-weight:600}
 .sbar i.lc,.dot.lc{background:var(--pc)}
 .durs{display:flex;gap:6px;align-items:center}
 .durs .inp{width:88px;flex:none}
@@ -1838,6 +1845,12 @@ const plDia = d => DSEM[dataD(d).getDay()] + ' ' + ddmm(d);
 const hTxt = h => fmt(h, h % 1 ? 1 : 0) + ' h';
 const valTxt = l => !l.vmin && !l.vmax ? '' : (!l.vmin || !l.vmax || l.vmin===l.vmax) ? brl(l.vmin||l.vmax,0) : brl(l.vmin,0) + '–' + fmt(l.vmax,0);
 const locDe = p => Plantoes.findLoc(S.plt.locs, p.local);
+// dias bloqueados (sem plantão): S.plt.bloq = [{ id, de, ate, motivo }]
+const plBloq = d => Plantoes.bloqDe(S.plt.bloq, d);
+const bqPer = b => b.de===b.ate ? plDia(b.de) : plDia(b.de) + ' a ' + plDia(b.ate);
+const bqMot = b => b.motivo || 'dia bloqueado';
+// plantões (fora os já recebidos) que caem dentro de um bloqueio
+const bqConflitos = b => S.plt.ps.filter(p=>!p.pago && p.data >= b.de && p.data <= b.ate).sort(porData);
 
 // pagamento no extrato igual a um plantão já recebido (ou à soma dos do mesmo dia e local)
 function plPagoIgual(v, d){
@@ -1888,7 +1901,7 @@ function linhaPl(p, pag){
   return `<div class="plr${UI.plCor==='local' ? ' fx' : ''}" style="${corVar(plCorK(p))}">
     <button class="plm" data-act="pl-ed" data-v="${esc(p.id)}">
       <span class="dt"><b>${+dd.slice(8)}</b><span>${DSEM[dataD(dd).getDay()]}</span></span>
-      <span class="tx"><b>${plTag(p.tipo)}${esc(plSig(p.local) || 'Plantão')}</b><span>${esc(info)}</span></span>
+      <span class="tx"><b>${plTag(p.tipo)}${esc(plSig(p.local) || 'Plantão')}</b><span>${esc(info)}</span>${!pag && plBloq(p.data) ? `<span class="bqt">Dia bloqueado: ${esc(bqMot(plBloq(p.data)))}</span>` : ''}</span>
       <span class="vv"><b class="num">${brl(p.bruto,0)}</b><span>${brl(rec,0)} na conta</span></span>
     </button>
     <div class="pls">${stl}${acao}</div>
@@ -1907,12 +1920,12 @@ function calPlantoes(m, L, pag){
   let cel = ['D','S','T','Q','Q','S','S'].map(d=>`<div class="ch">${d}</div>`).join('') + '<div></div>'.repeat(n0);
   for(let i = 1; i <= nd; i++){
     const d = m + '-' + String(i).padStart(2,'0'), P = L.filter(p=>dia(p)===d);
-    const hj = d===H ? ' hj' : '';
+    const bq = pag ? null : plBloq(d), hj = (d===H ? ' hj' : '') + (bq ? ' bq' : ''), bqi = bq ? '<span class="bqi">bloq.</span>' : '';
     cel += P.length
-      ? `<div class="cd${hj}">${pag ? `<span class="cn">${i}</span>` : `<button class="cn" data-act="pl-novo" data-v="${d}" aria-label="Lançar plantão em ${ddmm(d)}">${i}</button>`}${P.map(p=>
+      ? `<div class="cd${hj}">${pag ? `<span class="cn">${i}</span>` : `<button class="cn" data-act="pl-novo" data-v="${d}" aria-label="Lançar plantão em ${ddmm(d)}">${i}</button>`}${bqi}${P.map(p=>
           `<button class="cc ${cls(p)}${p.conf ? '' : ' tent'}"${sty(p)} data-act="pl-ed" data-v="${esc(p.id)}" aria-label="${esc(plSig(p.local) || 'Plantão')}, ${ddmm(d)}">${cod(p)}<span>${esc(curto(p))}</span></button>`).join('')}</div>`
       : pag ? `<div class="cd vz${hj}"><span class="cn">${i}</span></div>`
-      : `<button class="cd vz${hj}" data-act="pl-novo" data-v="${d}" aria-label="Lançar plantão em ${ddmm(d)}"><span class="cn">${i}</span></button>`;
+      : `<button class="cd vz${hj}" data-act="pl-novo" data-v="${d}" aria-label="${bq ? esc('Bloqueado: ' + bqMot(bq) + ', ' + ddmm(d)) : 'Lançar plantão em ' + ddmm(d)}"><span class="cn">${i}</span>${bqi}</button>`;
   }
   // barra e legenda: quantos de cada cor
   const porLocal = () => { const g = new Map(); conf.forEach(p=>{ const n = plSig(p.local) || 'Plantão', o = g.get(n) || {k:'lc', n, q:0, st:corVar(plCorK(p))}; o.q++; g.set(n, o); });
@@ -1922,13 +1935,14 @@ function calPlantoes(m, L, pag){
     : PL_ST.filter(([k])=>k!=='tent').map(([k,n])=>({k:'st-' + k, n, q:conf.filter(p=>plSt(p)===k).length, tag:`<i class="dot st-${k}"></i>`}));
   const G = grupos.filter(g=>g.q);
   const barra = G.length ? `<div class="sbar">${G.map(g=>`<i class="${g.k}" style="flex:${g.q};${g.st||''}"></i>`).join('')}</div>` : '';
-  const leg = `<div class="cleg">${G.map(g=>`<span>${g.tag}${esc(g.n)} <b>${g.q}</b></span>`).join('')}${tent ? `<span><i class="dot oco" style="color:var(--mut);border-style:dashed"></i>A confirmar <b>${tent}</b></span>` : ''}</div>`;
+  let nbq = 0; if(!pag) for(let i = 1; i <= nd; i++) if(plBloq(m + '-' + String(i).padStart(2,'0'))) nbq++;
+  const leg = `<div class="cleg">${G.map(g=>`<span>${g.tag}${esc(g.n)} <b>${g.q}</b></span>`).join('')}${tent ? `<span><i class="dot oco" style="color:var(--mut);border-style:dashed"></i>A confirmar <b>${tent}</b></span>` : ''}${nbq ? `<span><i class="dot bqd"></i>Bloqueado <b>${nbq}</b></span>` : ''}</div>`;
   return `<div class="card cal">
     <div class="ctop"><span class="lbl">Colorir por</span><div class="seg">${[['tipo','Tipo'],['local','Local'],['pag','Situação']].map(([k,n])=>
       `<button class="${cor===k?'on':''}" data-act="pl-cor" data-v="${k}" aria-pressed="${cor===k}">${n}</button>`).join('')}</div></div>
     ${barra}${leg}
     <div class="cg">${cel}</div>
-    <div class="tiny mut" style="margin-top:10px">${pag ? 'Cada plantão aparece no dia em que o dinheiro cai. Toque nele para ver ou mudar.' : 'Toque num plantão para ver ou mudar; num dia vazio, para lançar um.'}</div>
+    <div class="tiny mut" style="margin-top:10px">${pag ? 'Cada plantão aparece no dia em que o dinheiro cai. Toque nele para ver ou mudar.' : 'Toque num plantão para ver ou mudar; num dia vazio, para lançar um. Os dias listrados estão bloqueados.'}</div>
   </div>`;
 }
 function vPlMes(){
@@ -1954,6 +1968,7 @@ function vPlMes(){
     ${T.length ? `<div style="margin-top:12px"><span class="hot2">+ ${T.length} a confirmar · ${brl(soma(plRecebe, T),0)}</span></div>` : ''}
   </div>
   ${calPlantoes(m, L, pag)}
+  ${pag ? '' : cardBloq(m)}
   ${conf.length && !pag ? `<div class="kpis">
     ${kpi('Bruto', brl(bruto,0), 'valor combinado')}
     ${kpi('Imposto', brl(imp,0), imp > 0.5 && bruto ? Math.round(imp/bruto*100) + '% do bruto' : 'nenhum')}
@@ -1963,6 +1978,39 @@ function vPlMes(){
   ${L.length ? `<div class="sec">${pag ? 'O que cai em ' + nm : 'Plantões do mês'}</div><div class="card flush"><div class="rows">${L.map(p=>linhaPl(p, pag)).join('')}</div></div>` : ''}
   <button class="btn blk pri" data-act="pl-novo" data-v="${m===MES() ? '' : m}">+ Plantão</button>`;
 }
+// dias bloqueados: os que ainda vêm e os que tocam o mês que está na tela
+function cardBloq(m){
+  const H = HOJE(), L = S.plt.bloq.filter(b=>b.ate >= H || (b.de.slice(0,7) <= m && b.ate.slice(0,7) >= m));
+  const linha = b => { const cf = bqConflitos(b), n = Plantoes.bloqDias(b);
+    return `<button class="r bqr" data-act="bq-ed" data-v="${esc(b.id)}"><span class="tx"><b>${esc(bqMot(b))}</b>
+      <span>${esc(bqPer(b))}${n > 1 ? ' · ' + n + ' dias' : ''}</span>
+      ${cf.length ? `<span class="bqp">${cf.length > 1 ? cf.length + ' plantões' : 'Plantão'} neste período: ${cf.map(p=>ddmm(p.data)).join(', ')}</span>` : ''}</span>
+      <span class="v mut">›</span></button>`; };
+  return `<div class="card flush">
+    <div class="hd" style="padding:14px 16px 0;margin-bottom:4px"><span class="lbl">dias bloqueados</span>
+      <button class="lnk" data-act="bq-novo" data-v="${m===MES() ? '' : m}">+ bloquear dias</button></div>
+    ${L.length ? `<div class="rows">${L.map(linha).join('')}</div>` : '<div class="empty">Nenhum dia bloqueado. Bloqueie os dias em que você não quer pegar plantão, e o app avisa se você tentar lançar um neles.</div>'}
+  </div>`;
+}
+function abrirBq(b, m){
+  const H = HOJE(), d0 = m && m > MES() ? m + '-01' : H;
+  UI.bq = b ? Object.assign({}, b) : {id:'', de:d0, ate:d0, motivo:''};
+  abrir('bq');
+}
+function lerBq(){ document.querySelectorAll('[data-bq]').forEach(i=>{ UI.bq[i.dataset.bq] = i.value; }); }
+function shBq(){
+  const f = UI.bq, novo = !f.id, b = Plantoes.normBloq(f), cf = b ? bqConflitos(b) : [];
+  const fl = (k, rot, extra) => `<label class="fld"><span>${rot}</span><input class="inp" data-bq="${k}" value="${esc(f[k]||'')}" autocomplete="off"${extra||''}></label>`;
+  return `<div class="sh-hd"><h2>${novo ? 'Bloquear dias' : 'Dias bloqueados'}</h2><button class="x" data-act="fechar">fechar</button></div>
+  <div class="row2">${fl('de', 'De', ' type="date"')}${fl('ate', 'Até (inclusive)', ' type="date"')}</div>
+  ${fl('motivo', 'Motivo', ' placeholder="ex.: formatura, viagem, família" maxlength="200"')}
+  <div class="tiny mut" style="margin:-4px 0 12px">Para um dia só, deixe as duas datas iguais. Ao lançar ou confirmar um plantão nesses dias, o app avisa.</div>
+  ${cf.length ? `<div class="nota warn-n" style="margin-bottom:12px"><b>Já tem plantão neste período</b><div class="small">${cf.map(p=>esc(plDia(p.data) + ' · ' + (plSig(p.local) || 'Plantão') + (p.conf ? '' : ' (a confirmar)'))).join('<br>')}</div></div>` : ''}
+  <button class="btn pri blk" data-act="bq-salvar" style="min-height:52px">${novo ? 'Bloquear' : 'Salvar'}</button>
+  ${novo ? '' : `<button class="btn ghost blk dng" data-act="bq-del" style="margin-top:6px">Desbloquear (apagar)</button>`}`;
+}
+const bqAviso = d => { const b = d && plBloq(d); return b ? `<div class="nota warn-n" style="margin:0 0 12px"><b>Dia bloqueado: ${esc(bqMot(b))}</b><div class="small">${esc(bqPer(b))}. Você marcou esse período para não pegar plantão.</div></div>` : ''; };
+
 // quanto cai em cada mês, do mês atual em diante
 function cardPorMes(){
   const H = HOJE(), M = MES(), meses = new Map();
@@ -2206,6 +2254,7 @@ function shPl(){
   const fl = (k, rot, extra, cls) => `<label class="fld"><span>${rot}</span><input class="inp${cls||''}" data-pf="${k}" value="${esc(f[k]||'')}" autocomplete="off"${extra||''}></label>`;
   return `<div class="sh-hd"><h2>${novo ? 'Novo plantão' : 'Editar plantão'}</h2><button class="x" data-act="fechar">fechar</button></div>
   <div class="row2">${fl('data', 'Dia', ' type="date"')}${fl('hi', 'Começa', ' type="time"')}</div>
+  <div id="pf-bq">${bqAviso(f.data)}</div>
   <div class="fld"><span>Duração (horas)</span><div class="durs"><input class="inp n" data-pf="horas" value="${esc(f.horas||'')}" inputmode="decimal" aria-label="Horas">${['6','12','24'].map(h=>chip('horas', h, h + ' h')).join('')}</div></div>
   <label class="fld"><span>Onde</span><input class="inp" data-pf="local" value="${esc(f.local)}" list="pl-locais" placeholder="hospital ou evento" autocomplete="off" autocapitalize="words"></label>
   <datalist id="pl-locais">${nomes.map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>
@@ -2225,7 +2274,7 @@ function shPl(){
   </details>
   <label class="fld" style="margin-top:12px"><span>Notas</span><textarea class="txt" data-pf="notas" style="min-height:64px;font:inherit">${esc(f.notas||'')}</textarea></label>
   <div id="pf-out">${pfOut()}</div>
-  <button class="btn pri blk" data-act="pf-salvar" style="min-height:52px;margin-top:12px">${novo ? 'Anotar plantão' : 'Salvar'}</button>
+  <button class="btn pri blk" data-act="pf-salvar" style="min-height:52px;margin-top:12px">${f.okBq && f.okBq===f.data ? (novo ? 'Anotar mesmo assim' : 'Salvar mesmo assim') : novo ? 'Anotar plantão' : 'Salvar'}</button>
   ${novo ? '' : `<button class="btn ghost blk dng" data-act="pf-del" style="margin-top:6px">Apagar este plantão</button>`}`;
 }
 // ao escolher o lugar num plantão novo: repete o que foi no último plantão de lá
@@ -2540,7 +2589,7 @@ function renderSheet(){ PLC = null;
   if(!UI.sheet){ bd.classList.remove('on','full'); sh.innerHTML=''; document.body.style.overflow=''; return; }
   bd.classList.add('on'); bd.classList.toggle('full', ['ajustes','ext','comp','conf','tabela'].includes(UI.sheet));
   document.body.style.overflow='hidden';
-  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pl:shPl, locver:shLocVer, locedit:shLocEd, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
+  const f = {add:shAdd, item:shItem, reserva:shReserva, sim:shSim, ajustes:shAjustes, obj:shObj, imp:shImp, cen:shCen, ext:shExt, sync:shSync, tabela:shTabela, caixa:shCaixa, pl:shPl, bq:shBq, locver:shLocVer, locedit:shLocEd, pin:shPin, rev:shRev, desejo:shDesejo, comp:shComp, compqual:shCompQual, conf:shConf, calib:shCalib}[UI.sheet];
   sh.innerHTML = f ? f() : '';
   if(UI.sheet==='sync' && syncInfo()) mostrarQR();
 }
@@ -3897,6 +3946,9 @@ document.addEventListener('click', e => {
     case 'pf-salvar': { lerPf(); const p = plDoForm();
       if(!p){ toast('Coloque o dia do plantão'); break; }
       if(!p.local){ toast('Coloque onde é o plantão'); break; }
+      { const bq = plBloq(p.data), an = S.plt.ps.find(x=>x.id===p.id), igual = an && an.data===p.data && (an.conf || !p.conf);
+        if(bq && !igual && UI.pf.okBq !== p.data){ UI.pf.okBq = p.data; renderSheet();
+          toast('Esse dia está bloqueado (' + bqMot(bq) + '). Toque de novo para anotar mesmo assim.'); break; } }
       snap(); p.t = Date.now();
       const k = S.plt.ps.findIndex(x=>x.id===p.id); if(k >= 0) S.plt.ps[k] = p; else S.plt.ps.push(p);
       if(UI.tab==='plantoes' && (UI.plSub||'mes')==='mes') UI.plMes = p.data.slice(0,7);
@@ -3906,8 +3958,21 @@ document.addEventListener('click', e => {
     case 'pl-recebi': { const ids = String(v||'').split(','), L = S.plt.ps.filter(p=>ids.includes(p.id) && !p.pago); if(!L.length) break;
       snap(); L.forEach(p=>Object.assign(p, {pago:true, conf:true, pagoEm:HOJE(), rec:false, t:Date.now()}));
       save(); render(); toast((L.length > 1 ? L.length + ' plantões marcados' : 'Marcado') + ' como recebido hoje', true); break; }
-    case 'pl-conf': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break; snap(); p.conf = true; p.t = Date.now(); save(); render(); toast('Confirmado: entrou na previsão', true); break; }
+    case 'pl-conf': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break;
+      if(plBloq(p.data) && UI.okConf !== p.id){ UI.okConf = p.id; toast('Esse dia está bloqueado (' + bqMot(plBloq(p.data)) + '). Toque em Confirmar de novo para confirmar mesmo assim.'); break; }
+      UI.okConf = null; snap(); p.conf = true; p.t = Date.now(); save(); render(); toast('Confirmado: entrou na previsão', true); break; }
     case 'pl-nao': { const p = S.plt.ps.find(x=>x.id===v); if(!p) break; snap(); S.plt.ps = S.plt.ps.filter(x=>x.id!==v); save(); render(); toast('Plantão tirado', true); break; }
+    case 'bq-novo': abrirBq(null, v); break;
+    case 'bq-ed': { const x = S.plt.bloq.find(y=>y.id===v); if(x) abrirBq(x); break; }
+    case 'bq-salvar': { lerBq(); const x = Plantoes.normBloq(Object.assign({}, UI.bq, {t:Date.now()}));
+      if(!x){ toast('Coloque o dia (ou o período) a bloquear'); break; }
+      snap(); const k = S.plt.bloq.findIndex(y=>y.id===x.id); if(k >= 0) S.plt.bloq[k] = x; else S.plt.bloq.push(x);
+      S.plt.bloq.sort((a,b)=>a.de < b.de ? -1 : a.de > b.de ? 1 : 0);
+      const cf = bqConflitos(x);
+      save(); UI.sheet = null; UI.bq = null; render();
+      toast((k >= 0 ? 'Bloqueio salvo' : 'Dias bloqueados') + (cf.length ? '. Atenção: já tem plantão em ' + cf.map(p=>ddmm(p.data)).join(', ') : ''), true); break; }
+    case 'bq-del': { const x = S.plt.bloq.find(y=>y.id===UI.bq.id); if(!x) break;
+      snap(); S.plt.bloq = S.plt.bloq.filter(y=>y.id!==x.id); save(); UI.sheet = null; UI.bq = null; render(); toast('Dias desbloqueados', true); break; }
     case 'loc-ver': UI.locId = v; UI.locVer = null; abrir('locver'); break;
     case 'loc-senha': UI.locVer = UI.locVer===v ? null : v; renderSheet(); break;
     case 'loc-cp': { const l = S.plt.locs.find(x=>x.id===v), k = b.dataset.k; if(l && ['sis','user','pass'].includes(k) && l[k]) copiar(l[k]); break; }
@@ -4191,7 +4256,8 @@ document.addEventListener('input', e => {
     return;
   }
   if(t.dataset.cfg2==='nome'){ S.nome = t.value.trim().slice(0,30); save(); return; }
-  if(t.dataset.pf && UI.pf){ UI.pf[t.dataset.pf] = t.type==='checkbox' ? t.checked : t.value; const o = document.getElementById('pf-out'); if(o) o.innerHTML = pfOut(); return; }
+  if(t.dataset.pf && UI.pf){ UI.pf[t.dataset.pf] = t.type==='checkbox' ? t.checked : t.value; const o = document.getElementById('pf-out'); if(o) o.innerHTML = pfOut();
+    if(t.dataset.pf==='data'){ const w = document.getElementById('pf-bq'); if(w) w.innerHTML = bqAviso(UI.pf.data); } return; }
   if(t.dataset.cfgp){ S.plt.cfg = Plantoes.normCfg(Object.assign({}, S.plt.cfg, {[t.dataset.cfgp]: t.value})); save(); return; }
   if(t.dataset.cfg){
     const [a,k] = t.dataset.cfg.split('.');

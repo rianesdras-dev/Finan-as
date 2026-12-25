@@ -1,12 +1,13 @@
 /* ════════════════════════════════════════════════════════════════════
    plantoes.js — os plantões e os lugares de plantão, dentro do Financeiro
 
-   Guarda tudo em S.plt = { cfg, ps, locs }:
+   Guarda tudo em S.plt = { cfg, ps, locs, bloq }:
      cfg   impostos (% PJ e PF), prazo padrão para receber, km/L e litro
      ps    plantões: dia, local, horas, valor bruto, contrato, quando paga,
            se já caiu, custos (transporte, gastos, burocracia)
      locs  lugares: contato, endereço, valores, vagas, perguntas a fazer
            e o login do sistema do hospital
+     bloq  dias bloqueados (sem plantão): { id, de, ate, motivo, t }
 
    Plantoes.norm(plt)          limpa e corrige tudo o que vem guardado
    Plantoes.calc(p, cfg)       imposto, custos, líquido e R$/h de um plantão
@@ -17,6 +18,7 @@
                                (sem data para receber: usa o prazo do último
                                plantão no mesmo lugar, ou o prazo padrão; est = estimado)
    Plantoes.findLoc(locs, nome) o lugar de um plantão, pelo nome
+   Plantoes.bloqDe(bloq, data) o bloqueio que cobre o dia (ou null)
    Puro: sem DOM e sem relógio (o dia de hoje vem por parâmetro).
    ════════════════════════════════════════════════════════════════════ */
 (function (raiz) {
@@ -148,13 +150,28 @@
     return l;
   }
 
+  // dias bloqueados: de/ate AAAA-MM-DD (um dia só: ate = de), motivo livre
+  function normBloq(o) {
+    if (!o || typeof o !== 'object') return null;
+    let de = okISO(o.de) ? o.de : okISO(o.data) ? o.data : '';
+    if (!de) return null;
+    let ate = okISO(o.ate) ? o.ate : de;
+    if (ate < de) { const x = de; de = ate; ate = x; }
+    if (diffD(ate, de) > 366) ate = addD(de, 366);
+    return { id: tx(o.id, 40) || novoId('b'), de, ate, motivo: tx(o.motivo, 200), t: num(o.t) || 0 };
+  }
+  const bloqDe = (bloq, data) => (bloq || []).find(b => data >= b.de && data <= b.ate) || null;
+  const bloqDias = b => diffD(b.ate, b.de) + 1;
+
   function norm(plt) {
     plt = plt && typeof plt === 'object' ? plt : {};
     const vistos = new Set();
     const unico = x => { if (!x || vistos.has(x.id)) return false; vistos.add(x.id); return true; };
     const ps = (Array.isArray(plt.ps) ? plt.ps : []).slice(0, 3000).map(normPl).filter(unico);
     const locs = (Array.isArray(plt.locs) ? plt.locs : []).slice(0, 500).map(normLoc).filter(unico);
-    return { cfg: normCfg(plt.cfg), ps, locs };
+    const bloq = (Array.isArray(plt.bloq) ? plt.bloq : []).slice(0, 500).map(normBloq).filter(unico)
+      .sort((a, b) => a.de < b.de ? -1 : a.de > b.de ? 1 : 0);
+    return { cfg: normCfg(plt.cfg), ps, locs, bloq };
   }
 
   function calc(p, c) {
@@ -266,5 +283,5 @@
 
   raiz.Plantoes = { DEF, TIPOS, TORD, LST, LSTN, CONTRATOS, CORES, CORD, corAuto, normRegra, porRegra, regraTxt, num, fold, url, addD, diffD,
     guessTipo, normCfg, normPl, normLoc, norm, calc, status, sig, resumo, prevPadrao,
-    coreKey, placeKey, findLoc, phoneOf, mapUrl, ultimoEm, novoId };
+    coreKey, placeKey, findLoc, phoneOf, mapUrl, ultimoEm, novoId, normBloq, bloqDe, bloqDias };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
