@@ -1242,6 +1242,17 @@ function agoraItens(){
     it.push({p:9, t:'Lembretes no calendário', sub:'o celular avisa antes de cada conta vencer', bt:'Criar', attr:'data-act="agenda"'});
   return it.sort((a,b)=>a.p-b.p);
 }
+// Na página antiga do Claude: o app mudou de endereço (a página do Claude recebe o endereço numa meta)
+function cardMudou(){
+  const m = document.querySelector('meta[name="financeiro:app-novo"]'), url = m && m.content;
+  if(!url || !/^https:\/\//.test(url)) return '';
+  return `<div class="card" style="border-left:4px solid var(--warn);order:-4">
+    <div style="font-weight:700;font-size:17px">O app mudou de endereço</div>
+    <div class="small mut2" style="margin:4px 0 10px">O novo funciona sem internet e o Claude consegue mexer nele. <b>O que você anotar aqui não vai para lá</b>: use só o novo.</div>
+    <a class="btn sm pri" href="${esc(url)}" target="_blank" rel="noopener">Abrir o app novo</a>
+    <div class="tiny mut" style="margin-top:8px;word-break:break-all">${esc(url)}</div>
+  </div>`;
+}
 function cardAgora(){
   const it = agoraItens();
   if(!it.length){
@@ -1401,7 +1412,7 @@ function miniReserva(pts, piso){
 function vPainel(){
   if(S.novo) return vBoasVindas();
   const K = hojeCalc(), M = K.M, PJ = projecao(4), piso = +S.cenario.piso||0, sug = piso ? 0 : pisoSugerido();
-  const esq = [cardAgora()].concat(avisosTopo(K), ['<h2 class="sec">Este mês</h2>', cardResumo(M), cardHoje(K), cardRitmo(M), cardContas(M), cardCaixa(), cardOnde(M)]);
+  const esq = [cardMudou(), cardAgora()].concat(avisosTopo(K), ['<h2 class="sec">Este mês</h2>', cardResumo(M), cardHoje(K), cardRitmo(M), cardContas(M), cardCaixa(), cardOnde(M)]);
   const dir = [cardReserva(PJ)];
   if(!piso) dir.push(`<div class="nota dps">
       <div style="font-weight:600;margin-bottom:2px">Qual o piso da sua reserva?</div>

@@ -17,6 +17,9 @@ cabeca = ('<title>Financeiro Rian</title>\n'
   'Mostra quanto dá para gastar, quando tirar dinheiro da reserva e quanto cai na conta em cada mês. '
   'Visual verde-azulado com cartões arredondados e um calendário colorido. Parecido com um controle de gastos ou planilha de orçamento.">\n'
   '<meta name="claude:viewport-fit-sides" content="cover">\n') + fontes + '\n'
+# Endereço do app novo (opcional): python3 ferramentas/pagina-claude.py SAIDA https://…  → o Painel avisa que mudou
+if len(sys.argv) > 2 and sys.argv[2].startswith('https://'):
+  cabeca += '<meta name="financeiro:app-novo" content="' + sys.argv[2].replace('"', '') + '">\n'
 html = cabeca + html[inicio:]
 # Na página do Claude a própria página já recua a barra do sistema do celular: o topo não soma esse
 # recuo de novo, só gruda logo abaixo dela, e uma faixa fixa cobre o que rola por trás.
