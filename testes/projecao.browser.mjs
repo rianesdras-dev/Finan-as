@@ -293,6 +293,34 @@ try {
     assert.deepEqual(erros, []);
     await fechar();
   });
+
+  await ok('plantões por pagamento: cada mês mostra o que cai na conta; regra do local muda a data estimada', async () => {
+    const d = plt(); d.locs = [{ id: 'lc', nome: 'Hospital C', status: 'cadastrado', regra: { t: 'fim' }, cor: 'roxo' }];
+    d.ps.push({ id: 'f', data: '2026-03-15', local: 'Hospital C', bruto: 500, contrato: 'Outro', horas: 6, hi: '07:00' });   // sem data: pela regra, 30/04
+    const { page, erros, fechar } = await abrir(estado({ plt: d }));
+    const r = await page.evaluate(() => ({ f: plCai(S.plt.ps.find(p => p.id === 'f')), b: plCai(S.plt.ps.find(p => p.id === 'b')), cor: plCorK(S.plt.ps.find(p => p.id === 'f')) }));
+    assert.equal(r.f, '2026-04-30');
+    assert.equal(r.b, '2026-03-10');                     // atrasado: conta como hoje
+    assert.equal(r.cor, 'roxo');
+    await page.click('#nav button[data-tab="plantoes"]');
+    await page.click('[data-act="pl-ver"][data-v="pag"]');
+    const mar = await page.evaluate(() => ({ lbl: document.querySelector('.plh .lbl').textContent, big: document.querySelector('.plh .big').textContent,
+      dias: [...document.querySelectorAll('.plr .dt b')].map(x => x.textContent) }));
+    assert.match(mar.lbl, /Cai na conta em março/);
+    assert.equal(mar.big.replace(/\s/g, ' '), 'R$ 2.250');   // a (900) + b atrasado (1.350)
+    assert.deepEqual(mar.dias, ['9', '10']);
+    await page.click('[data-act="pl-mes"][data-v="1"]');
+    const abr = await page.evaluate(() => ({ big: document.querySelector('.plh .big').textContent, info: [...document.querySelectorAll('.plm .tx>span')].map(x => x.textContent) }));
+    assert.equal(abr.big.replace(/\s/g, ' '), 'R$ 2.300');   // c + d (1.800) + f (500)
+    assert.ok(abr.info.some(t => /07:00–13:00/.test(t)));
+    await page.click('[data-act="plsub"][data-v="receber"]');
+    const pm = await page.evaluate(() => [...document.querySelectorAll('.pm')].map(b => [b.dataset.v, b.querySelector('.pm-h .num').textContent.replace(/\s/g, ' ')]));
+    assert.deepEqual(pm, [['2026-03', 'R$ 2.250'], ['2026-04', 'R$ 2.300']]);
+    await page.click('.pm[data-v="2026-04"]');           // toque no mês: abre o mês por pagamento
+    assert.equal(await page.evaluate(() => [UI.plSub, UI.plVer, UI.plMes].join()), 'mes,pag,2026-04');
+    assert.deepEqual(erros, []);
+    await fechar();
+  });
 } finally {
   await browser.close();
   servidor.kill();

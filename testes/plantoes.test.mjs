@@ -85,3 +85,28 @@ test('phoneOf e mapUrl: links seguros a partir do texto do contato e do endereç
   assert.equal(P.phoneOf('sem telefone'), null);
   assert.equal(P.mapUrl({ mapa: '', end: 'Rua A, 10 & B' }), 'https://www.google.com/maps/search/?api=1&query=Rua%20A%2C%2010%20%26%20B');
 });
+
+test('regra de pagamento do local: dias depois, dia do mês seguinte, fim do mês seguinte', () => {
+  assert.equal(P.porRegra({ t: 'dias', n: 4 }, '2026-12-22'), '2026-12-26');
+  assert.equal(P.porRegra({ t: 'dia', n: 31 }, '2027-01-13'), '2027-02-28');
+  assert.equal(P.porRegra({ t: 'fim' }, '2026-12-20'), '2027-01-31');
+  assert.equal(P.porRegra({ t: '' }, '2026-12-20'), '');
+  assert.deepEqual(J(P.normRegra({ t: 'dia', n: '99' })), { t: 'dia', n: 31 });
+  assert.deepEqual(J(P.normRegra({ t: 'x', n: 5 })), { t: '', n: 0 });
+  const l = P.normLoc({ nome: 'Hospital A', regra: { t: 'fim' }, cor: 'azul' });
+  assert.equal(l.cor, 'azul');
+  assert.equal(P.normLoc({ nome: 'B', cor: 'javascript:x' }).cor, '');
+  // a regra do local vale mais que o prazo aprendido; sem ela, o aprendido
+  const ps = [{ local: 'Hospital A', data: '2026-12-01', prev: '2026-12-11' }, { local: 'Hospital A', data: '2027-01-05' }].map(P.normPl);
+  assert.equal(P.prevPadrao(ps, 'Hospital A', '2027-01-05', P.DEF), '2027-01-15');
+  assert.equal(P.prevPadrao(ps, 'Hospital A', '2027-01-05', P.DEF, [l]), '2027-02-28');
+  const r = P.resumo(ps, P.DEF, '2026-12-25', [l]);
+  assert.equal(r[1].prev, '2027-02-28');
+  assert.equal(r[1].est, true);
+});
+
+test('horário de início do plantão: só HH:MM válido', () => {
+  assert.equal(P.normPl({ data: '2026-12-01', hi: '19:00' }).hi, '19:00');
+  assert.equal(P.normPl({ data: '2026-12-01', hi: '24:00' }).hi, '');
+  assert.equal(P.normPl({ data: '2026-12-01', hi: '<b>' }).hi, '');
+});

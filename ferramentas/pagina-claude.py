@@ -12,7 +12,11 @@ html = (raiz / 'index.html').read_text(encoding='utf-8')
 
 inicio = html.index('<style>')
 fontes = re.search(r'<link rel="stylesheet" href="https://fonts\.googleapis\.com[^>]*>', html).group(0)
-cabeca = '<title>Financeiro Rian</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n' + fontes + '\n'
+cabeca = ('<title>Financeiro Rian</title>\n'
+  '<meta name="claude:search" content="App pessoal de finanças em português para acompanhar a reserva, as contas do mês, os cartões e os plantões médicos. '
+  'Mostra quanto dá para gastar, quando tirar dinheiro da reserva e quanto cai na conta em cada mês. '
+  'Visual verde-azulado com cartões arredondados e um calendário colorido. Parecido com um controle de gastos ou planilha de orçamento.">\n'
+  '<meta name="claude:viewport-fit-sides" content="cover">\n') + fontes + '\n'
 html = cabeca + html[inicio:]
 # Na página do Claude a própria página já recua a barra do sistema do celular: o topo não soma esse
 # recuo de novo, só gruda logo abaixo dela, e uma faixa fixa cobre o que rola por trás.
